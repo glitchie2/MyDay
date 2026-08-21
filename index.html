@@ -1900,37 +1900,15 @@ const today = () => new Date().toISOString().split("T")[0];
 const ld = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-// Full habits with all notes from original file
+// Old default IDs — stripped on load to clear pre-installed defaults without touching user habits
+const _OLD_DEFAULT_IDS = new Set(["m1","m2","m3","m4","m5","m6","w1","w2","w3","w4","n1","n2","n3","a1","a2","a3","e1","e2","e3","e4","e5","h1","h2"]);
+
 const DEFAULT_HABITS = [
-  // MORNING
-  { id:"m1", task:"Same wake time", note:"Even weekends. Consistency = safety signal.", color:"#C8962A", section:"MORNING" },
-  { id:"m2", task:"No phone — 30 min", note:"Touch base with yourself first.", color:"#C8962A", section:"MORNING" },
-  { id:"m3", task:"Body grounding", note:"Stretch, breathe, or slow walk.", color:"#C8962A", section:"MORNING" },
-  { id:"m4", task:"Warm drink, no multitasking", note:"A micro-practice of presence.", color:"#C8962A", section:"MORNING" },
-  { id:"m5", task:"One journal sentence", note:"How do I feel right now?", color:"#C8962A", section:"MORNING" },
-  { id:"m6", task:"Sunlight in first hour", note:"Anchors rhythm. Affects serotonin.", color:"#C8962A", section:"MORNING" },
-  // WORK BLOCK
-  { id:"w1", task:"Set ONE clear intention", note:"What does done look like today?", color:"#4A90A4", section:"WORK BLOCK" },
-  { id:"w2", task:"45 min focus / 10 min break", note:"Each cycle = evidence you can.", color:"#4A90A4", section:"WORK BLOCK" },
-  { id:"w3", task:"Body breaks only", note:"Walk, stretch. No scrolling.", color:"#4A90A4", section:"WORK BLOCK" },
-  { id:"w4", task:"One task at a time", note:"Lists trigger overwhelm. One is enough.", color:"#4A90A4", section:"WORK BLOCK" },
-  // MIDDAY
-  { id:"n1", task:"Eat without a screen", note:"Sensory presence. Easy mindfulness.", color:"#B05C5C", section:"MIDDAY" },
-  { id:"n2", task:"Short walk outside", note:"Light + movement + being among humans.", color:"#B05C5C", section:"MIDDAY" },
-  { id:"n3", task:"Low-effort tasks only", note:"Admin, reading. Save hard thinking.", color:"#B05C5C", section:"MIDDAY" },
-  // AFTERNOON
-  { id:"a1", task:"No caffeine to fight the dip", note:"Use it for lighter tasks instead.", color:"#7A5FA8", section:"AFTERNOON" },
-  { id:"a2", task:"Second work block", note:"Emails, organizing, reading.", color:"#7A5FA8", section:"AFTERNOON" },
-  { id:"a3", task:"Hard stop — same time daily", note:"Boundaries with work = self-respect.", color:"#7A5FA8", section:"AFTERNOON" },
-  // EVENING
-  { id:"e1", task:"Small social contact", note:"A message or brief call. Isolation feeds itself.", color:"#3D8A5E", section:"EVENING" },
-  { id:"e2", task:"20 min walk if no morning move", note:"Mood + sleep improve within 2 weeks.", color:"#3D8A5E", section:"EVENING" },
-  { id:"e3", task:"One thing purely for pleasure", note:"Not earned — deserved.", color:"#3D8A5E", section:"EVENING" },
-  { id:"e4", task:"Wind-down routine", note:"30–45 min before sleep. No work, dim lights.", color:"#3D8A5E", section:"EVENING" },
-  { id:"e5", task:"Same sleep time", note:"Nervous system needs a runway, not a crash.", color:"#3D8A5E", section:"EVENING" },
+  // EVENING — one default practice
+  { id:"gkc-1", task:"Gratitude, Kindness & Connection", note:"Tap ↗ to open practice", color:"#3D8A5E", section:"EVENING", gkc:true },
   // HEALTH
-  { id:"h1", task:"Drink 2L water", note:"Hydration affects focus, energy and mood.", color:"#2A9D8F", section:"HEALTH" },
-  { id:"h2", task:"Take supplements / meds", note:"Consistency is what makes them work.", color:"#2A9D8F", section:"HEALTH" },
+  // { id:"h1", task:"Drink 2L water", note:"Hydration affects focus, energy and mood.", color:"#2A9D8F", section:"HEALTH" },
+  // { id:"h2", task:"Take supplements / meds", note:"Consistency is what makes them work.", color:"#2A9D8F", section:"HEALTH" },
 ];
 
 const SECTION_DEFS = [
@@ -1963,6 +1941,16 @@ function loadAll() {
   captures = ld(SK.caps, []);
   reflections = ld(SK.refs, {});
   habits = ld(SK.habits, null) || DEFAULT_HABITS;
+  // Migration: strip old pre-installed defaults, keep only user-created habits + gkc-1
+  const hadOldDefaults = habits.some(h => _OLD_DEFAULT_IDS.has(h.id));
+  if (hadOldDefaults) {
+    habits = habits.filter(h => !_OLD_DEFAULT_IDS.has(h.id));
+    // Ensure GKC habit is present
+    if (!habits.some(h => h.id === "gkc-1")) {
+      habits.unshift(DEFAULT_HABITS[0]);
+    }
+    sv(SK.habits, habits);
+  }
   collapsedSections = ld(SK.collapsed, {});
   tasks = ld(SK.tasks, []);
   moodData = ld(SK.mood, {});
@@ -2323,14 +2311,15 @@ function renderToday() {
         </div>
         <div style="flex:1;min-width:0">
           <div class="item-task">${esc(habit.task)}</div>
-          ${habit.note ? `<div class="item-note">${habit.note}</div>` : ""}
+          ${habit.gkc
+            ? `<div class="item-note" style="color:${habit.color};cursor:pointer" onclick="event.stopPropagation();openGkcModal()">↗ Open practice</div>`
+            : (habit.note ? `<div class="item-note">${habit.note}</div>` : "")}
         </div>
         ${streak >= 2 ? `<span style="font-size:10px;font-family:'DM Mono',monospace;color:${habit.color};padding:2px 6px;background:${habit.color}18;border-radius:8px;flex-shrink:0;align-self:center">${streak}🔥</span>` : ""}`;
       card.addEventListener("click", () => {
         const wasChecked = !!checked[habit.id];
         checked[habit.id] = !wasChecked;
         saveChecked();
-        // Haptic feedback on completion (not on un-check)
         if (!wasChecked && navigator.vibrate) navigator.vibrate(10);
         renderToday();
       });
@@ -3417,6 +3406,44 @@ const INFO_CONTENT = {
       </div>
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Your not-to-do list lives in the Focus tab. Review and update it there.</p>`
   },
+  gkc_gratitude: {
+    title: "🙏 Why Gratitude Practice Works",
+    body: `
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Gratitude is not about denying what is hard. It is about training attention — deliberately noticing what is good alongside what is difficult. Research consistently shows that people who practice gratitude regularly report higher wellbeing, better sleep, and stronger relationships.</p>
+      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
+        <b style="color:var(--text-heading)">How it works:</b><br/>
+        The brain has a negativity bias — it attends more readily to threats and problems than to good things. Writing down five things to be grateful for actively counteracts this bias by forcing you to search for and encode positive information. Over time, this changes what you notice automatically.<br/><br/>
+        <b style="color:var(--text-heading)">How to do it well:</b><br/>
+        Be specific, not general. "I'm grateful for my health" is less effective than "I'm grateful that I could walk to the corner store this morning and it didn't hurt." Specificity activates the memory and the associated feeling. The feeling is what makes it work.
+      </div>
+      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Aim for variety — repeating the same five things every day reduces the effect. Look for fresh things each evening, even small ones.</p>`
+  },
+  gkc_kindness: {
+    title: "🤝 Why Acts of Kindness Matter",
+    body: `
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Research shows that happy people are motivated to do kind things for others — and that doing kind things for others makes people happier. The relationship runs in both directions. Kindness is not a consequence of wellbeing; it is a pathway to it.</p>
+      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
+        <b style="color:var(--text-heading)">The practice:</b><br/>
+        Over the coming days, perform acts of kindness beyond what you normally do. You can do one per day or cluster them. These do not have to be large or time-intensive — but they should genuinely help or impact another person.<br/><br/>
+        <b style="color:var(--text-heading)">Examples:</b><br/>
+        Help a colleague with something. Give time or money to a cause you believe in. Say something kind to a stranger. Write a thank-you note to someone who helped you. Let someone go ahead of you. Listen fully without interrupting. Cook for someone. Give blood.<br/><br/>
+        <b style="color:var(--text-heading)">Why it works:</b><br/>
+        Acts of kindness create a sense of competence and connection — two of the most reliable sources of genuine wellbeing. They also shift the focus from your own problems to other people's experience, which is itself a relief.
+      </div>
+      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Log each act here at the end of the day. The logging matters — it consolidates the memory and the sense of having contributed.</p>`
+  },
+  gkc_connection: {
+    title: "🌱 Why Social Connection Is Non-Negotiable",
+    body: `
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Loneliness is as damaging to health as smoking 15 cigarettes a day. Social connection is not a nice-to-have — it is as fundamental as sleep, food, and movement. And like those, it requires deliberate attention, especially for people whose default is to withdraw when discouraged.</p>
+      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
+        <b style="color:var(--text-heading)">What counts as connection:</b><br/>
+        It does not have to be deep or long. A genuine exchange — making eye contact with someone and exchanging a few real words, texting a friend something true, calling a family member and actually listening — counts. What matters is presence and authenticity, not duration.<br/><br/>
+        <b style="color:var(--text-heading)">The Adlerian dimension:</b><br/>
+        Adler placed social interest (Gemeinschaftsgefühl) at the center of psychological health. A person who is moving toward others — contributing, connecting, caring — is moving in the direction of health. A person who is isolated is, in Adler's framework, discouraged. This log is a record of your movement toward.
+      </div>
+      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Log one genuine social contact here each evening. Even a brief authentic exchange is worth recording.</p>`
+  },
   goals: {
     title: "🎯 How to Set Goals That Actually Work",
     body: `
@@ -3684,44 +3711,23 @@ const INFO_CONTENT = {
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">When you select Happy Child in check-in, the app asks you the orienting question. That question is the intervention — not a diagnosis.</p>`
   },
   schema_patterns: {
-    title: "🧩 Pattern Intelligence — the machine made visible",
+    title: "⚡ Movement Patterns — what the data reveals",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The Schema Patterns dashboard is where the app reads back what it has learned about you. Not what you reported feeling. What you actually did, repeatedly, under specific conditions. That is a different and more reliable kind of self-knowledge.</p>
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">This dashboard reads back where you have been moving — toward your goals and the people in your life, or away from them. That direction is the Adlerian measure of psychological health.</p>
       <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">Why patterns matter more than incidents:</b><br/>
-        A single stuck moment is an event. A pattern of stuck moments around the same task type, under the same mode, at the same time of day — that is a structural feature of how your system works. You cannot redesign a structure you cannot see. This dashboard makes the structure visible.<br/><br/>
-        <b style="color:var(--text-heading)">What each panel reveals:</b><br/><br/>
-        <b style="color:#7A5FA8">Mode Signature</b> — Your personal distribution across all modes. If Demanding Parent is at 40% and Detached Protector at 30%, that tells you something specific about the kind of internal pressure you live with most. This is not judgment. It is the baseline from which all interventions should be calibrated.<br/><br/>
-        <b style="color:#C8962A">Derailment Pattern</b> — The most common trigger-to-mode sequence reconstructed from your EOD mode chains and stuck moments. This is the machine you were trapped in. The architecture document describes it this way because the loop feels like personal failure but is actually a sequence with identifiable inputs and a predictable structure — which means it can be interrupted.<br/><br/>
-        <b style="color:#3D8A5E">Recurring Need</b> — The single most frequently neglected need. This is the most actionable data point in the entire dashboard. If the same need appears across stuck moments, skips, and mode chains, that need is not being met by your current structure. The intervention is not "try harder to meet it." It is to redesign the structure so the need is met upstream — before the mode activates.<br/><br/>
-        <b style="color:#B05C5C">Avoidance Loops</b> — Items you repeatedly skip under the same mode. These are not motivation problems. They are schema-mode collisions: a specific task type hitting a specific vulnerability at a specific time. Each avoidance loop is an intervention opportunity — if you can see it clearly enough to design a different approach.<br/><br/>
-        <b style="color:#3d8b8b">What Has Worked</b> — Every solution you logged, every Healthy Adult response you wrote, every if-then plan you committed to. This is your personal playbook, built from your own lived experience. It is more reliable than generic advice because it came from inside the situation.
-      </div>
-      <div style="padding:10px 12px;background:#C8962A0d;border-radius:6px;font-size:11px;color:var(--text-muted);border-left:2px solid #C8962A">
-        <b style="color:#C8962A">How quickly the picture builds:</b><br/>
-        3–5 days of mode check-ins: enough to see a mode signature.<br/>
-        1–2 EOD mode chains: enough to see a derailment pattern starting.<br/>
-        1 week of friction logging: enough to see avoidance loops.<br/>
-        1 month: enough to see the full pattern with confidence.<br/>
-        3 months: enough to see whether interventions are actually shifting the pattern.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic;margin-top:10px">Panels are collapsible. Tap any header to expand or collapse. The dashboard grows more accurate the more you log — each entry is a data point in the pattern map.</p>`
+        <b style="color:var(--text-heading)">Courage pattern:</b><br/>Your distribution across the five courage states. Discouragement is not a character flaw; it is a temporary loss of connection to your direction. Seeing it as a pattern makes it addressable.<br/><br/>
+        <b style="color:var(--text-heading)">Goals of your responses:</b><br/>Aggregated from your daily chain entries. Adler’s key insight: all behavior has a goal. Seeing which goals repeat tells you what your discouraged system defaults to.<br/><br/>
+        <b style="color:#3D8A5E">Contribution and connection</b> are movements toward. Everything else is, to some degree, a movement away.
+      </div>`
   },
   weekly_modes: {
-    title: "🧩 What weekly mode patterns actually reveal",
+    title: "⚡ What weekly movement patterns reveal",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Mode patterns are the Schema Therapy layer of your weekly summary. They show which internal states ran the week — not what you produced, but what was running underneath the production. That distinction matters because output varies with circumstances, but mode patterns are more stable and more revealing.</p>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">Dominant mode — the week's emotional weather:</b><br/>
-        The mode you checked in with most often across all logged moments. This is the clearest signal of what internal state was dominating the week — not a judgment, just information. If Demanding Parent is dominant three weeks in a row, that is a signal about chronic overcommitment. If Detached Protector keeps appearing, something in the structure is generating avoidance.<br/><br/>
-        <b style="color:var(--text-heading)">Top unmet need — the most actionable data point:</b><br/>
-        Aggregated from your EOD mode chain logs and friction entries. The same need appearing multiple times across a week means that need is not being met by your current structure. Not by your character. By the structure. The intervention is redesign, not more effort.<br/><br/>
-        <b style="color:var(--text-heading)">Stuck mode vs daily check-in mode:</b><br/>
-        These often differ — and that difference is informative. You might check in as Demanding Parent in the morning (external pressure driving the day) but shift to Detached Protector when actually stuck on a project task (shutdown in response to overwhelm). The arc — from triggering mode to coping mode — is the loop you need to interrupt.<br/><br/>
-        <b style="color:#E8A020">🎭 Compensatory Happy Child — the pattern to watch for:</b><br/>
-        If Compensatory Happy Child appears frequently this week, pay attention to what was happening around those moments. Did the playfulness and lightness appear after moments of comparison, exposure, or demands on your full adult presence? If yes, the week was probably more pressured than it looked on the surface. The charm was protection, not genuine freedom.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Patterns only appear once you check in with a mode during the week. The more days you check in, the more accurate the weekly picture.</p>`
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The weekly movement summary shows where you were — in terms of courage and engagement — across the week. Not what you produced, but the direction you were moving.</p>
+      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted)">
+        <b style="color:var(--text-heading)">Dominant courage state:</b><br/>The courage level you checked in with most. If predominantly discouraged: what goal was I losing sight of?<br/><br/>
+        <b style="color:var(--text-heading)">Movement this week:</b><br/>Your reflection on what you were moving toward. Adler’s measure of health is simple: is the person moving toward social interest (Gemeinschaftsgefühl), or away from it?
+      </div>`
   },
   weekly_review_stats: {
     title: "📊 What Do These Stats Mean?",
@@ -3738,26 +3744,13 @@ const INFO_CONTENT = {
       </div>`
   },
   reframe_mode: {
-    title: "🧩 Mode-specific Healthy Adult responses",
+    title: "⚡ Courage-state insight card",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The app detected which mode you checked in with today and is showing you a Healthy Adult response specifically calibrated for that mode. This is not a generic affirmation. It is a targeted response to the specific internal state that is running your system right now.</p>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">Why mode-specific cards are the architecture's core:</b><br/>
-        Different modes need fundamentally different responses. What helps Vulnerable Child will often make Punitive Parent worse, and vice versa. What Detached Protector needs is almost the opposite of what Demanding Parent needs.<br/><br/>
-        <b>Vulnerable Child needs:</b> Reassurance, warmth, a smaller bar, permission to be imperfect. "You are allowed to find this hard. One step only."<br/><br/>
-        <b>Demanding Parent needs:</b> The pressure interrupted. An explicitly lowered standard. "Good enough is real. Define done, then stop."<br/><br/>
-        <b>Detached Protector needs:</b> A tiny reconnection point — not a big effort, just contact. "Touch the work for two minutes. That's all that's required right now."<br/><br/>
-        <b>Punitive Parent needs:</b> The attack stopped. Directly, immediately. "No attacking allowed. You would not say this to anyone else. Redirect to one concrete action."<br/><br/>
-        <b>Angry Child needs:</b> Validation of the feeling, then a redirect. "The anger makes sense. What is it pointing at? Act from that, not from the heat."<br/><br/>
-        <b>Compensatory Happy Child needs:</b> The protective layer named, then a grounding move. "You don't need to stay light to stay safe. What would you say if you were standing fully here?"
-      </div>
-      <div style="padding:10px 12px;background:#3D8A5E0d;border-radius:6px;font-size:11px;color:var(--text-muted);margin-bottom:10px;border-left:2px solid #3D8A5E">
-        <b style="color:#3D8A5E">What is the ACT Prompt at the bottom of each card?</b><br/>
-        ACT stands for Acceptance and Commitment Therapy. Unlike CBT which tries to change the thought, ACT teaches you to defuse from it — to notice it, name it, and act toward your values anyway, without needing the thought to go away first.<br/><br/>
-        The ACT Prompt is a question to hold — not answer perfectly, just carry with you — while you do the next small thing. "What would the person I want to be do in this moment, even while this feeling is present?"<br/><br/>
-        The goal is never to feel better before acting. It is to act while carrying the feeling — and discover that you can.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Tap "general cards" at the bottom if today's mode card does not fit. The generic ADHD reframe deck still applies many of the same principles.</p>`
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Based on your courage check-in today, the app is showing you an insight specifically relevant to where you are on the discouragement–courage axis. This is not a generic affirmation — it is a targeted prompt for your specific position right now.</p>
+      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted)">
+        <b style="color:var(--text-heading)">Why state-specific prompts:</b><br/>
+        A person who is crushed needs a different first move than a person who is grounded. Crushed needs one tiny proof of existence. Grounded needs a contribution target. Discouraged needs one step toward someone else. Moving needs a use for the momentum that goes beyond itself.
+      </div>`
   },
   reframe_general: {
     title: "✦ What these cards are doing and why",
@@ -3781,31 +3774,16 @@ const INFO_CONTENT = {
       </div>`
   },
   checkin_mode: {
-    title: "🧩 Why Check In on Your Mode?",
+    title: "⚡ Why Check In on Courage and Engagement?",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Most productivity apps ask how you feel. This asks something more precise: <b>which part of you is running the show right now?</b></p>
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Most apps ask how you feel. This asks something more useful: <b>where are you moving right now — toward your life, or away from it?</b> That is the Adlerian question. Adler’s core insight: all behavior has a direction and a goal. Feelings follow movement; they don’t determine it.</p>
       <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">Why it matters:</b><br/>
-        Mood tells you the temperature. Mode tells you the engine. Two people can both feel "tired" — one is a Detached Protector (numb, avoiding), the other is a Demanding Parent (pushing past limits). They need completely different responses.<br/><br/>
-        <b style="color:var(--text-heading)">How to use this:</b><br/>
-        Don't overthink it. Pick the closest card — even if it's not perfect. Recognition is the intervention. Naming a mode weakens its grip over you by moving it from automatic to conscious.<br/><br/>
-        <b style="color:#4A90A4">😟 Scared / Small</b> — anxious, exposed, braced for failure<br/>
-        <b style="color:#C8962A">😤 Impossible Standards</b> — pressure, perfectionism, "not enough"<br/>
-        <b style="color:#7A5FA8">😶 Numb / Checked Out</b> — flat, disconnected, going through motions<br/>
-        <b style="color:#B05C5C">😠 Attacking Yourself</b> — self-contempt, shame, harsh inner voice<br/>
-        <b style="color:#D4622A">😤 Frustrated / Protesting</b> — reactive, injustice-sensing, "this isn't fair"<br/>
-        <b style="color:#6B8E9F">🫠 Giving In / Pleasing</b> — self-erasing, compliant, ignoring own needs<br/>
-        <b style="color:#8B6E4E">🛡️ Over-Controlling</b> — armored, domineering, performing strength<br/>
-        <b style="color:#3D8A5E">🌱 Grounded / Present</b> — calm, clear, operating from values<br/>
-        <b style="color:#F5A623">😄 Playful / Light (Happy Child)</b> — genuinely enjoying something, curious, spontaneous without performing it<br/>
-        <b style="color:#E8A020">🎭 Charming / Avoiding (Compensatory Happy Child)</b> — light on the surface, but something exposed you recently and this is a retreat<br/>
-        <b style="color:#4A7C59">🧭 Clear / Boundaried (Assertive Adult)</b> — direct, self-respecting, able to say what is true
+        <b style="color:var(--text-heading)">Courage — your position on the discouragement axis:</b><br/>
+        Discouragement is not depression or weakness — it is a temporary loss of connection to your goals and direction. The courage axis names that honestly without pathologizing it.<br/><br/>
+        <b style="color:var(--text-heading)">Engagement — whether you’re moving toward or away:</b><br/>
+        Social interest (Gemeinschaftsgefühl) — connection with and contribution to the people and world around you — is Adler’s measure of psychological health. Engagement is not about being social. It is about whether your energy is flowing toward others and your goals, or inward into retreat and avoidance.
       </div>
-      <div style="padding:10px 12px;background:#E8A02011;border-radius:6px;border-left:2px solid #E8A020;font-size:11px;color:var(--text-muted);margin-top:10px;line-height:1.6">
-        <b style="color:#E8A020">🎭 About Compensatory Happy Child:</b><br/>
-        This is the most clinically important mode to learn to recognise. It looks exactly like genuine Happy Child from the outside — warm, light, playful — but it is activated by exposure, not by genuine freedom. The inner sequence: something threatened your sense of worth or competence → Vulnerable Child felt small → the psyche retreated into charm and softness as protection. If you select Happy Child, the app will ask you the orienting question.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Over time, the app will show which modes appear most often and at what times — your personal mode signature.</p>`
+      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">The note that appears after selecting both axes is drawn from Adlerian teleology.</p>`
   },
   checkin_urge: {
     title: "⚡ What urges reveal about your system",
@@ -3855,39 +3833,15 @@ const INFO_CONTENT = {
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Saved entries appear below the button in the Reflect tab. Each feeds into weekly and monthly pattern analysis.</p>`
   },
   mode_chain: {
-    title: "🔗 Mode chains — the machine you were inside",
+    title: "▶ Today’s Movement — 4-step Adlerian chain",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">A mode chain is the sequence of internal states you moved through during a difficult or derailing moment. It is the most precise unit of self-knowledge in Schema Therapy — because it captures not just what happened, but the internal mechanism that ran it. The document that guides this app describes it as "helping the user see the machine they were trapped in."</p>
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The daily movement chain turns experience into self-knowledge through four questions from Adlerian Individual Psychology. Not “what happened to me?” but “what was I doing, and why, and what do I choose instead?”</p>
       <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">The four fields and why each one matters:</b><br/><br/>
-        <b style="color:#C8962A">Trigger</b> — What happened right before the shift? The trigger is not always dramatic. It can be a vague email, a comparison with someone else, a task that suddenly felt overwhelming, a moment of silence that felt like judgment. The trigger is the input. Without knowing the input, you cannot design a better response to it next time.<br/><br/>
-        <b style="color:#7A5FA8">Mode</b> — Which part took over? This is the most important field. The same trigger produces very different responses depending on which mode activated. "Got a critical message" might activate Vulnerable Child (fear, shame, bracing), Punitive Parent (immediate self-attack), Demanding Parent (now I have to do it all perfectly), or Detached Protector (numbness, going elsewhere). The mode is the lens through which the trigger was interpreted.<br/><br/>
-        <b style="color:#3D8A5E">Need</b> — What did that part actually need? This is where Schema Therapy adds something CBT alone often misses. Not "what thought distorted your perception" but "what was the unmet need driving the whole response?" Identifying the need is the intervention target. Meeting it — even symbolically — breaks the loop more reliably than reframing the thought.<br/><br/>
-        <b style="color:#4A90A4">Healthy Adult response</b> — What would have helped more? This is what you are building over time. Not "what I should have done" in a self-critical sense, but "what the regulated, grounded part of me would have done." Over months of filling this field, you are literally scripting your Healthy Adult — training it to be available when you need it.
-      </div>
-      <div style="padding:10px 12px;background:#C8962A0d;border-radius:6px;font-size:11px;color:var(--text-muted);margin-bottom:10px;border-left:2px solid #C8962A">
-        <b style="color:#C8962A">Three worked examples:</b><br/><br/>
-        <b>Example 1 — Work pressure:</b><br/>
-        Trigger: Got a vague message from manager<br/>
-        Mode: Vulnerable Child — felt exposed, braced for criticism<br/>
-        Need: Reassurance / safety<br/>
-        Next time: "Reply asking for one concrete piece of feedback instead of catastrophising"<br/><br/>
-        <b>Example 2 — Missed plan:</b><br/>
-        Trigger: Missed morning routine for third day running<br/>
-        Mode: Punitive Parent — immediate self-attack, "I'm hopeless at this"<br/>
-        Need: Protection from criticism / realistic expectations<br/>
-        Next time: "One missed habit does not erase the others. Recommit to one thing only"<br/><br/>
-        <b>Example 3 — Compensatory retreat:</b><br/>
-        Trigger: Felt inferior in a social situation with more accomplished people<br/>
-        Mode: Compensatory Happy Child — became funnier, lighter, more boyish to avoid the comparison<br/>
-        Need: Safety / validation<br/>
-        Next time: "Name the feeling of inferiority without acting on it. Stay present as an adult."
-      </div>
-      <div style="padding:10px 12px;background:#3D8A5E0d;border-radius:6px;font-size:11px;color:var(--text-muted);border-left:2px solid #3D8A5E">
-        <b style="color:#3D8A5E">Why end of day is exactly the right moment:</b><br/>
-        You have enough distance from the trigger that the emotional charge has lowered. You can see the chain clearly because you are no longer inside it. That distance is what makes the Healthy Adult response possible — you cannot usually write it during the mode activation, only after it.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic;margin-top:10px">Fill in as much or little as you have. Even just naming the mode and trigger is more useful than a full reflection left blank.</p>`
+        <b style="color:#4A90A4">1 — What happened?</b><br/>The situation as a camera would capture it. No interpretation — just facts.<br/><br/>
+        <b style="color:#7A5FA8">2 — What did I tell myself?</b><br/>Adler called this the “private logic” — the fictional beliefs that guide behavior beneath awareness. Writing it down makes it visible and workable.<br/><br/>
+        <b style="color:#C8962A">3 — What was the goal of my response?</b><br/>This is the teleological question. All behavior serves a purpose. Seeing the goal turns behavior from a symptom into a choice.<br/><br/>
+        <b style="color:#3D8A5E">4 — What do I choose?</b><br/>One concrete behavioral move. Not “I will feel differently” — one step toward others or your goals.
+      </div>`
   },
   stuck_mode: {
     title: "🧩 Which Part Took Over?",
@@ -4218,29 +4172,12 @@ const INFO_CONTENT = {
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">The "📖 morning ritual" link in the Today header reopens it anytime for re-reading.</p>`
   },
   trigger_capture: {
-    title: "🎭 What Is a Trigger Capture?",
+    title: "🚪 Avoidance Log — mapping the pull away",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">A trigger capture is the core daily practice of Non-Negotiable #1: <strong>catch the moment when aliveness turns into avoidance.</strong> It is the most important thing you can build — because if you do not catch the shift, nothing else holds.</p>
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">This log captures moments when you moved away from a situation, person, or task instead of toward it. Not to judge the move — but to see its pattern. Discouragement has a shape. This is how you learn that shape.</p>
       <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:#E8A020">What to log:</b><br/><br/>
-        Any moment where you noticed one of these:<br/>
-        — You became smaller or more boyish<br/>
-        — You joked instead of being direct<br/>
-        — You got vague when clarity was needed<br/>
-        — You felt exposed and shifted into charm or softness<br/>
-        — You avoided seriousness when it was required<br/><br/>
-        <b style="color:#E8A020">The four fields:</b><br/><br/>
-        <b>Trigger</b> — what happened. Not the feeling — the external event.<br/>
-        <b>What I really felt</b> — underneath the compensation. Usually: exposed, ashamed, judged, lesser than, pressured.<br/>
-        <b>How I compensated</b> — what mode you switched into. Charming, joking, getting vague, shrinking, disappearing into lightness.<br/>
-        <b>What it cost</b> — what the compensatory move cost you. The missed direct moment. The avoided decision. The given ground.<br/><br/>
-        <b style="color:var(--text-heading)">Why 3 per day maximum:</b><br/>
-        Three is enough to see the pattern without making this a surveillance exercise. The goal is the map, not the count.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">After a week of captures, patterns emerge. The weekly review shame map shows you exactly which situations, which types of people, and which compensatory moves repeat — and that specificity is what makes the work real.</p>
-      <div style="padding:8px 10px;background:#4A90A40d;border-left:2px solid #4A90A4;border-radius:5px;margin-top:8px;font-size:11px;color:var(--text-muted);line-height:1.5">
-        <b style="color:#4A90A4">The warning from the document:</b><br/>
-        Do not turn this into fake seriousness, macho posing, or emotional shutdown. The goal is not to kill the Happy Child. The goal is: keep the warmth, lose the evasiveness, build the center.
+        <b style="color:var(--text-heading)">What to log:</b><br/>Any moment you moved away rather than toward. Left the room. Put the phone down instead of making the call. Got vague instead of direct. The size doesn’t matter — the pattern does.<br/><br/>
+        <b style="color:#C8962A">The Adlerian question to ask yourself:</b><br/>“What goal was that movement serving?” Avoidance always has a purpose. Protection, control, avoiding judgment. Seeing the purpose is the beginning of choosing differently.
       </div>`
   },
   tomorrow_edge: {
@@ -4994,6 +4931,137 @@ function renderEpHistory() {
   list.innerHTML = epLog.slice(0,10).map(e =>
     `<div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;border-left:3px solid #7A5FA8"><div class="mono" style="font-size:8px;color:var(--text-dimmer);margin-bottom:5px">${e.date} ${e.time||""}</div>${e.situation?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px"><span style="color:#4A90A4">Situation:</span> ${e.situation}</div>`:""}${e.thought?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px"><span style="color:#7A5FA8">Thought:</span> ${e.thought}</div>`:""}${e.emotion?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px"><span style="color:#B05C5C">Emotion:</span> ${e.emotion}${e.intensity?" — "+e.intensity+"/10":""}</div>`:""}${e.behavior?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px"><span style="color:#C8962A">Behavior:</span> ${e.behavior}</div>`:""}${e.result?`<div style="font-size:11px;color:var(--text-muted)"><span style="color:#3D8A5E">Result:</span> ${e.result}</div>`:""}</div>`
   ).join("");
+}
+
+// ── Gratitude, Kindness & Connection ─────────────────────────────────────────
+const GKC_SK_PREFIX = "yd2-gkc-";
+
+function openGkcModal() {
+  const el = document.getElementById("gkc-overlay");
+  if (el) el.style.display = "flex";
+  loadGkcEntry();
+}
+function closeGkcModal() {
+  const el = document.getElementById("gkc-overlay");
+  if (el) el.style.display = "none";
+}
+
+function gkcKey() { return GKC_SK_PREFIX + today(); }
+
+function loadGkcEntry() {
+  const entry = ld(gkcKey(), { gratitude: ["","","","",""], kindness: [""], connection: [""] });
+
+  // Gratitude
+  for (let i = 0; i < 5; i++) {
+    const el = document.getElementById("gkc-g-" + i);
+    if (el) el.value = (entry.gratitude || [])[i] || "";
+  }
+
+  // Kindness
+  renderGkcDynamic("gkc-kindness-list", entry.kindness || [""], "kindness");
+
+  // Connection
+  renderGkcDynamic("gkc-connection-list", entry.connection || [""], "connection");
+}
+
+function renderGkcDynamic(containerId, items, type) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = "";
+  items.forEach((val, i) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;margin-bottom:6px;align-items:center";
+    const inp = document.createElement("textarea");
+    inp.rows = 1;
+    inp.placeholder = type === "kindness" ? "One act of kindness..." : "One social connection...";
+    inp.value = val;
+    inp.id = `gkc-${type}-${i}`;
+    inp.style.cssText = "flex:1;padding:8px 10px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);resize:none;font-family:'Inter',sans-serif;line-height:1.4";
+    inp.oninput = () => saveGkcEntry();
+    row.appendChild(inp);
+    if (i > 0) {
+      const del = document.createElement("button");
+      del.textContent = "×";
+      del.style.cssText = "background:none;border:none;color:var(--text-dimmer);font-size:16px;cursor:pointer;flex-shrink:0;padding:0 4px";
+      del.onclick = () => removeGkcRow(type, i);
+      row.appendChild(del);
+    }
+    container.appendChild(row);
+  });
+}
+
+function addGkcRow(type) {
+  const entry = ld(gkcKey(), { gratitude:["","","","",""], kindness:[""], connection:[""] });
+  if (!entry[type]) entry[type] = [""];
+  entry[type].push("");
+  sv(gkcKey(), entry);
+  gkcLog = ld(SK.gkcLog, []); // keep in sync
+  loadGkcEntry();
+}
+
+function removeGkcRow(type, index) {
+  const entry = ld(gkcKey(), { gratitude:["","","","",""], kindness:[""], connection:[""] });
+  if (entry[type] && entry[type].length > 1) {
+    entry[type].splice(index, 1);
+    sv(gkcKey(), entry);
+    loadGkcEntry();
+  }
+}
+
+function saveGkcEntry() {
+  const gratitude = [];
+  for (let i = 0; i < 5; i++) {
+    const el = document.getElementById("gkc-g-" + i);
+    gratitude.push(el ? el.value.trim() : "");
+  }
+
+  const kindness = [];
+  let ki = 0;
+  while (document.getElementById("gkc-kindness-" + ki)) {
+    const el = document.getElementById("gkc-kindness-" + ki);
+    kindness.push(el ? el.value.trim() : "");
+    ki++;
+  }
+
+  const connection = [];
+  let ci = 0;
+  while (document.getElementById("gkc-connection-" + ci)) {
+    const el = document.getElementById("gkc-connection-" + ci);
+    connection.push(el ? el.value.trim() : "");
+    ci++;
+  }
+
+  const entry = { date: today(), gratitude, kindness, connection };
+  sv(gkcKey(), entry);
+
+  // Keep gkcLog updated (one entry per day)
+  gkcLog = ld(SK.gkcLog, []);
+  const existing = gkcLog.findIndex(e => e.date === today());
+  if (existing >= 0) gkcLog[existing] = entry;
+  else gkcLog.unshift(entry);
+  if (gkcLog.length > 90) gkcLog = gkcLog.slice(0, 90);
+  sv(SK.gkcLog, gkcLog);
+  // OneNote sync (fire-and-forget)
+  if (getAccount()) syncGkcToOneNote(entry).catch(e => console.warn("GKC sync:", e));
+}
+
+async function syncGkcToOneNote(entry) {
+  const token = await getToken();
+  const nbId  = await getOrCreateNotebook(token);
+  const secId = await getOrCreateSection(nbId, "Gratitude, Kindness & Connection", token);
+  const esc   = s => String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const gratList = (entry.gratitude||[]).map((g,i) => g ? `<li>${esc(g)}</li>` : "").join("");
+  const kindList = (entry.kindness||[]).map(k => k ? `<li>${esc(k)}</li>` : "").join("");
+  const connList = (entry.connection||[]).map(c => c ? `<li>${esc(c)}</li>` : "").join("");
+  const pageContent = `<html><head><title>GKC — ${entry.date}</title></head><body>
+    <h1>Gratitude, Kindness &amp; Connection — ${entry.date}</h1>
+    <h2>5 Things I’m Grateful For</h2><ol>${gratList}</ol>
+    <h2>Acts of Kindness</h2><ul>${kindList}</ul>
+    <h2>Social Connection</h2><ul>${connList}</ul>
+  </body></html>`;
+  const pageName = "GKC — " + entry.date;
+  await getOrCreatePage(secId, pageName, pageContent.replace(/<html>.*?<body>/s,"").replace(/<\/body><\/html>/,""), token);
+  showToast("Synced to OneNote ✓");
 }
 
 function openBrainDump() {
@@ -13128,6 +13196,100 @@ const INCANTATION = [
 ];
 
 const MORNING_SK = "yd2-morning-ritual";
+const MORNING_RITUAL_CUSTOM_SK = "yd2-morning-ritual-custom";
+const MORNING_AUDIO_DB_NAME = "yd2-morning-audio";
+const MORNING_AUDIO_STORE   = "audio";
+const MORNING_AUDIO_KEY     = "morning-sound";
+
+function getIncantation() {
+  try {
+    const custom = localStorage.getItem(MORNING_RITUAL_CUSTOM_SK);
+    if (custom) { const lines = JSON.parse(custom); if (Array.isArray(lines) && lines.length) return lines; }
+  } catch(e) {}
+  return INCANTATION;
+}
+function openMorningRitualEditor() {
+  const el = document.getElementById("morning-editor-overlay"); if (!el) return;
+  el.style.display = "flex";
+  const ta = document.getElementById("morning-editor-textarea");
+  if (ta) ta.value = getIncantation().join("\n");
+}
+function closeMorningRitualEditor() { const el = document.getElementById("morning-editor-overlay"); if (el) el.style.display = "none"; }
+function saveMorningRitualEdit() {
+  const ta = document.getElementById("morning-editor-textarea"); if (!ta) return;
+  const lines = ta.value.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+  if (!lines.length) { showToast("Add at least one line"); return; }
+  localStorage.setItem(MORNING_RITUAL_CUSTOM_SK, JSON.stringify(lines));
+  closeMorningRitualEditor(); openMorningRitual(); showToast("Morning ritual updated \u2713");
+}
+function resetMorningRitualToDefault() {
+  localStorage.removeItem(MORNING_RITUAL_CUSTOM_SK);
+  const ta = document.getElementById("morning-editor-textarea");
+  if (ta) ta.value = INCANTATION.join("\n"); showToast("Reset to default");
+}
+
+// Morning audio — IndexedDB
+function openAudioDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(MORNING_AUDIO_DB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(MORNING_AUDIO_STORE);
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+async function saveMorningAudioToDB(blob, name) {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MORNING_AUDIO_STORE, "readwrite");
+    tx.objectStore(MORNING_AUDIO_STORE).put({ blob, name }, MORNING_AUDIO_KEY);
+    tx.oncomplete = () => resolve(); tx.onerror = e => reject(e.target.error);
+  });
+}
+async function getMorningAudioFromDB() {
+  try {
+    const db = await openAudioDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(MORNING_AUDIO_STORE, "readonly");
+      const req = tx.objectStore(MORNING_AUDIO_STORE).get(MORNING_AUDIO_KEY);
+      req.onsuccess = e => resolve(e.target.result || null); req.onerror = e => reject(e.target.error);
+    });
+  } catch(e) { return null; }
+}
+async function deleteMorningAudioFromDB() {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MORNING_AUDIO_STORE, "readwrite");
+    tx.objectStore(MORNING_AUDIO_STORE).delete(MORNING_AUDIO_KEY);
+    tx.oncomplete = () => resolve(); tx.onerror = e => reject(e.target.error);
+  });
+}
+async function handleMorningAudioUpload(event) {
+  const file = event.target.files[0]; if (!file) return;
+  if (!file.type.startsWith("audio/")) { showToast("Please select an audio file", 3000); event.target.value = ""; return; }
+  try { await saveMorningAudioToDB(file, file.name); showToast("Sound saved \u2713"); await loadMorningAudioPlayer(); }
+  catch(e) { showToast("Could not save audio", 3000); }
+  event.target.value = "";
+}
+async function loadMorningAudioPlayer() {
+  const aw = document.getElementById("morning-audio-wrap");
+  const uw = document.getElementById("morning-audio-upload-wrap");
+  const ne = document.getElementById("morning-audio-name");
+  const pl = document.getElementById("morning-audio-player");
+  if (!aw || !pl) return;
+  const r = await getMorningAudioFromDB();
+  if (r && r.blob) {
+    pl.src = URL.createObjectURL(r.blob); if (ne) ne.textContent = r.name || "Morning sound";
+    aw.style.display = "block"; if (uw) uw.style.display = "none";
+  } else { aw.style.display = "none"; if (uw) uw.style.display = "block"; }
+}
+async function removeMorningAudio() {
+  const pl = document.getElementById("morning-audio-player");
+  if (pl) { pl.pause(); pl.src = ""; }
+  await deleteMorningAudioFromDB();
+  const aw = document.getElementById("morning-audio-wrap"); const uw = document.getElementById("morning-audio-upload-wrap");
+  if (aw) aw.style.display = "none"; if (uw) uw.style.display = "block"; showToast("Sound removed");
+}
+
 const ACTION_SK  = "yd2-adult-action";   // stores { date, action, done }
 
 // ── Should morning ritual show? ────────────────────────────────────────────
@@ -13183,17 +13345,19 @@ function openMorningRitual() {
     }
   }
 
-  // Render incantation lines
+  // Render incantation lines — each as its own distinct block
   const container = document.getElementById("morning-incantation-lines");
   if (container) {
     container.innerHTML = "";
-    // Render as two coherent prose paragraphs — no row numbers
-    const _group1 = INCANTATION.slice(0, 5).join(" ");
-    const _group2 = INCANTATION.slice(5).join(" ");
-    [_group1, _group2].forEach((_para, _gi) => {
+    const _activeLines = typeof getIncantation === "function" ? getIncantation() : INCANTATION;
+    _activeLines.forEach((_line, _i) => {
       const div = document.createElement("div");
-      div.style.cssText = "padding:14px 0;" + (_gi === 0 ? "border-bottom:1px solid var(--border);margin-bottom:14px" : "");
-      div.innerHTML = '<div style="font-size:15px;color:var(--text-heading);line-height:1.85;font-family:serif;font-style:italic;font-weight:400">' + _para + '</div>';
+      div.style.cssText = "padding:14px 16px;margin-bottom:10px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);border-left:3px solid #4A90A4";
+      div.innerHTML =
+        '<div style="display:flex;gap:10px;align-items:flex-start">' +
+        '<span style="font-family:\'DM Mono\',monospace;font-size:9px;color:#4A90A4;letter-spacing:1px;padding-top:4px;flex-shrink:0;min-width:16px">' + (_i + 1) + '</span>' +
+        '<div style="font-size:14px;color:var(--text-heading);line-height:1.75;font-family:serif;font-style:italic;font-weight:400">' + _line + '</div>' +
+        '</div>';
       container.appendChild(div);
     });
   }
@@ -15118,5 +15282,96 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
     </div>
   </div>
 </div>
+<!-- ===== GRATITUDE, KINDNESS & CONNECTION OVERLAY ===== -->
+<div id="gkc-overlay" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.75);align-items:flex-end;justify-content:center">
+  <div style="background:var(--bg);border-radius:14px 14px 0 0;width:100%;max-width:430px;max-height:93vh;display:flex;flex-direction:column;overflow:hidden">
+
+    <!-- Header -->
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+      <div>
+        <div class="mono" style="font-size:9px;color:#3D8A5E;letter-spacing:2px">🌱 GRATITUDE, KINDNESS &amp; CONNECTION</div>
+        <div style="font-size:11px;color:var(--text-dimmer);margin-top:2px">Daily evening practice</div>
+      </div>
+      <button onclick="closeGkcModal()" style="background:none;border:none;color:var(--text-dimmer);font-size:22px;cursor:pointer;line-height:1;padding:0 4px">×</button>
+    </div>
+
+    <!-- Scrollable body -->
+    <div style="flex:1;overflow-y:auto;padding:16px 18px">
+
+      <!-- Section 1: Gratitude -->
+      <div style="margin-bottom:20px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <div class="mono" style="font-size:9px;color:#C8962A;letter-spacing:1px">🙏 5 THINGS I'M GRATEFUL FOR TODAY</div>
+          <button class="info-btn" onclick="openInfoModal('gkc_gratitude')"><span class="info-btn-circle">?</span></button>
+        </div>
+        <div style="font-size:10px;color:var(--text-dimmer);margin-bottom:10px">Be specific. Not "my health" — "the walk I took this morning."</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <input type="text" id="gkc-g-0" placeholder="1. I'm grateful for..." oninput="saveGkcEntry()" style="padding:9px 11px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text)" />
+          <input type="text" id="gkc-g-1" placeholder="2. I'm grateful for..." oninput="saveGkcEntry()" style="padding:9px 11px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text)" />
+          <input type="text" id="gkc-g-2" placeholder="3. I'm grateful for..." oninput="saveGkcEntry()" style="padding:9px 11px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text)" />
+          <input type="text" id="gkc-g-3" placeholder="4. I'm grateful for..." oninput="saveGkcEntry()" style="padding:9px 11px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text)" />
+          <input type="text" id="gkc-g-4" placeholder="5. I'm grateful for..." oninput="saveGkcEntry()" style="padding:9px 11px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text)" />
+        </div>
+      </div>
+
+      <!-- Divider -->
+      <div style="height:1px;background:var(--border);margin-bottom:20px"></div>
+
+      <!-- Section 2: Acts of Kindness -->
+      <div style="margin-bottom:20px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <div class="mono" style="font-size:9px;color:#4A90A4;letter-spacing:1px">🤝 ACTS OF KINDNESS TODAY</div>
+          <button class="info-btn" onclick="openInfoModal('gkc_kindness')"><span class="info-btn-circle">?</span></button>
+        </div>
+        <div style="font-size:10px;color:var(--text-dimmer);margin-bottom:10px">Something that genuinely helped or impacted another person.</div>
+        <div id="gkc-kindness-list"></div>
+        <button onclick="addGkcRow('kindness')" style="margin-top:4px;background:none;border:1px dashed #4A90A4;border-radius:6px;width:100%;padding:8px;font-family:'DM Mono',monospace;font-size:10px;color:#4A90A4;cursor:pointer">+ add another act</button>
+      </div>
+
+      <!-- Divider -->
+      <div style="height:1px;background:var(--border);margin-bottom:20px"></div>
+
+      <!-- Section 3: Social Connection -->
+      <div style="margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <div class="mono" style="font-size:9px;color:#3D8A5E;letter-spacing:1px">🌱 SOCIAL CONNECTION TODAY</div>
+          <button class="info-btn" onclick="openInfoModal('gkc_connection')"><span class="info-btn-circle">?</span></button>
+        </div>
+        <div style="font-size:10px;color:var(--text-dimmer);margin-bottom:10px">A genuine exchange with another person — brief is fine.</div>
+        <div id="gkc-connection-list"></div>
+        <button onclick="addGkcRow('connection')" style="margin-top:4px;background:none;border:1px dashed #3D8A5E;border-radius:6px;width:100%;padding:8px;font-family:'DM Mono',monospace;font-size:10px;color:#3D8A5E;cursor:pointer">+ add another connection</button>
+      </div>
+
+    </div>
+
+    <!-- Footer -->
+    <div style="padding:12px 18px;border-top:1px solid var(--border);flex-shrink:0">
+      <button onclick="closeGkcModal()" style="width:100%;padding:12px;border:none;border-radius:8px;background:#3D8A5E;color:#fff;font-family:'DM Mono',monospace;font-size:11px;cursor:pointer;letter-spacing:0.5px">Done — entries saved automatically ✓</button>
+    </div>
+
+  </div>
+</div>
+
+</body>
+
+
+<!-- ===== MORNING RITUAL EDITOR ===== -->
+<div id="morning-editor-overlay" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:20px;box-sizing:border-box">
+  <div style="background:var(--bg);border-radius:10px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden">
+    <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+      <div class="mono" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px">EDIT MORNING RITUAL</div>
+      <button onclick="closeMorningRitualEditor()" style="background:none;border:none;color:var(--text-dimmer);font-size:18px;cursor:pointer;line-height:1;padding:0 4px">×</button>
+    </div>
+    <div style="padding:16px 18px;flex:1;overflow-y:auto">
+      <div style="font-size:11px;color:var(--text-dimmer);margin-bottom:12px;line-height:1.5">One line per affirmation. Changes are saved immediately.</div>
+      <textarea id="morning-editor-textarea" style="width:100%;height:340px;padding:12px;font-size:13px;font-family:'Inter',sans-serif;line-height:1.7;box-sizing:border-box;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);resize:vertical;outline:none" placeholder="One line per affirmation..."></textarea>
+    </div>
+    <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0">
+      <button onclick="resetMorningRitualToDefault()" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:6px;background:none;font-family:'DM Mono',monospace;font-size:10px;color:var(--text-dimmer);cursor:pointer">Reset to default</button>
+      <button onclick="saveMorningRitualEdit()" style="flex:2;padding:10px;border:none;border-radius:6px;background:var(--accent);color:#fff;font-family:'DM Mono',monospace;font-size:10px;cursor:pointer;letter-spacing:0.5px">Save changes</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
