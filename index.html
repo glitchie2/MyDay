@@ -13386,7 +13386,7 @@ function openMorningRitual() {
       div.innerHTML =
         '<div style="display:flex;gap:10px;align-items:flex-start">' +
         '<span style="font-family:\'DM Mono\',monospace;font-size:9px;color:#4A90A4;letter-spacing:1px;padding-top:4px;flex-shrink:0;min-width:16px">' + (_i + 1) + '</span>' +
-        '<div style="font-size:14px;color:var(--text-heading);line-height:1.75;font-family:serif;font-style:italic;font-weight:400">' + _line + '</div>' +
+        '<div style="font-size:14px;color:var(--text-heading);line-height:1.75;font-family:serif;font-style:italic;font-weight:400">' + (typeof linkify === "function" ? linkify(esc(_line)) : esc(_line)) + '</div>' +
         '</div>';
       container.appendChild(div);
     });
