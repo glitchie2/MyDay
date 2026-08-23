@@ -575,6 +575,11 @@
       <div id="reflections-list"></div>
 
       <!-- WEEKLY REVIEW — appears only on Saturdays -->
+      <!-- Values check-in — collapsible, toggled in Settings -->
+      <div id="reflect-values-wrap" style="margin-top:8px">
+        <div id="reflect-values-checkin"></div>
+      </div>
+
       <div id="weekly-section" style="display:none;margin-top:8px">
         <div style="height:1px;background:var(--border);margin:24px 0"></div>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -1882,10 +1887,19 @@ async function syncRowToPage(pageName, rowHtml) {
 
 
 // ===================== DATA =====================
-const SK = { hist:"yd2-history", caps:"yd2-captures", refs:"yd2-reflections", habits:"yd2-habits", collapsed:"yd2-collapsed", tasks:"yd2-tasks", mood:"yd2-mood", weekly:"yd2-weekly", dump:"yd2-dump", nottodo:"yd2-nottodo", journal:"yd2-journal", values:"yd2-values", goals:"yd2-goals", projects:"yd2-projects", avoidanceGoals:"yd2-limiting-beliefs", directionGoals:"yd2-empowering-beliefs", epLog:"yd2-ep-log" };
+const SK = { hist:"yd2-history", caps:"yd2-captures", refs:"yd2-reflections", habits:"yd2-habits", collapsed:"yd2-collapsed", tasks:"yd2-tasks", mood:"yd2-mood", weekly:"yd2-weekly", dump:"yd2-dump", nottodo:"yd2-nottodo", journal:"yd2-journal", values:"yd2-values", goals:"yd2-goals", projects:"yd2-projects", avoidanceGoals:"yd2-limiting-beliefs", directionGoals:"yd2-empowering-beliefs", epLog:"yd2-ep-log", gkcLog:"yd2-gkc-log" };
 
 // ── HTML escape helper (prevents XSS in innerHTML) ───────────────────────────
 const esc = (s) => String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+// linkify() — runs AFTER esc(). Converts [Text](url) markdown to anchor tags.
+// Usage: linkify(esc(text))
+function linkify(escapedStr) {
+  return escapedStr.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px">$1</a>'
+  );
+}
 
 // Decode HTML entities pulled from OneNote back to plain text
 const decodeEntities = (s) => String(s||"")
@@ -1929,7 +1943,7 @@ const TAGS = [
 
 let history2 = {}, captures = [], reflections = {}, habits = [];
 let checked = {}, collapsedSections = {}, activeTag = "thought", filterTag = "all", progView = "week", newHabitSection = "MORNING";
-let moodData = {}, weeklyReviews = {}, brainDumps = [], notTodos = [], journalEntries = {}, myValues = [], myGoals = [], projects = [], avoidanceGoals = [], directionGoals = [], epLog = [];
+let moodData = {}, weeklyReviews = {}, brainDumps = [], notTodos = [], journalEntries = {}, myValues = [], myGoals = [], projects = [], avoidanceGoals = [], directionGoals = [], epLog = [], gkcLog = [];
 
 let tasks = [];
 
@@ -1979,6 +1993,7 @@ function loadAll() {
   avoidanceGoals = ld(SK.avoidanceGoals, []);
   directionGoals = ld(SK.directionGoals, []);
   epLog          = ld(SK.epLog, []);
+  gkcLog         = ld(SK.gkcLog, []);
   projects = ld(SK.projects, []);
   loadDopamine();
   loadBdSessions();
@@ -2385,6 +2400,7 @@ function renderShutdownRitual(container) {
     <div style="display:flex;align-items:center;gap:8px">
       <span style="font-size:16px">${shutdownDone?"✅":"🛑"}</span>
       <span class="mono" style="font-size:9px;letter-spacing:2px;color:${shutdownDone?"#3D8A5E":"var(--text-dimmer)"}">SHUTDOWN RITUAL</span>
+      <button onclick="openShutdownActivityEditor()" style="background:none;border:1px solid var(--border);border-radius:10px;padding:3px 8px;font-family:'DM Mono',monospace;font-size:8px;color:var(--text-dimmer);cursor:pointer;letter-spacing:0.5px">edit ✏</button>
       <button class="info-btn" onclick="openInfoModal('shutdown')"><span class="info-btn-circle">?</span></button>
     </div>
     <span class="mono" style="font-size:9px;color:var(--text-dimmer)">${shutdownTime}</span>
@@ -2563,7 +2579,7 @@ function renderEntriesList() {
         <span class="note-tag" style="background:${tag.color}22;color:${tag.color}">${tag.label}</span>
         <span class="note-date">${entry.date}</span>
       </div>
-      <div class="note-text">${esc(entry.text)}</div>
+      <div class="note-text">${linkify(esc(entry.text))}</div>
       <button onclick="deleteCapture(${entry.id})" style="position:absolute;top:10px;right:10px;background:none;border:none;color:var(--text-dimmer);font-size:16px;cursor:pointer;line-height:1;padding:2px 4px" title="Delete">×</button>`;
     list.appendChild(item);
   });
@@ -2973,7 +2989,7 @@ function renderProgress() {
       days.forEach(day => {
         const done = history2[day] && history2[day][habit.id];
         const cell = document.createElement("div");
-        cell.style.cssText = `aspect-ratio:1;border-radius:2px;background:${done?sec.color:"var(--border)"};transition:background 0.3s`;
+        cell.style.cssText = `height:10px;border-radius:2px;background:${done?sec.color:"var(--border)"};transition:background 0.3s`;
         grid.appendChild(cell);
       });
       row.appendChild(grid);
@@ -4641,7 +4657,7 @@ function renderWeeklyPage() {
       nottodoList.innerHTML = notTodos.slice(0,8).map(item =>
         `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--border)">
           <span style="color:#B05C5C;font-size:11px;flex-shrink:0">🚫</span>
-          <span style="font-size:12px;color:var(--text-muted);line-height:1.4">${esc(item.text)}</span>
+          <span style="font-size:12px;color:var(--text-muted);line-height:1.4">${linkify(esc(item.text))}</span>
         </div>`
       ).join("") + (notTodos.length > 8 ? `<div style="font-size:10px;color:var(--text-dimmer);margin-top:4px">+${notTodos.length-8} more</div>` : "");
     } else {
@@ -5413,7 +5429,7 @@ function renderListItems() {
     el.style.cssText = "display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)";
     el.innerHTML = `
       <span style="color:${cfg.color};font-size:13px;flex-shrink:0">•</span>
-      <div style="flex:1;font-size:14px;color:var(--text);line-height:1.4">${esc(item.text)}</div>
+      <div style="flex:1;font-size:14px;color:var(--text);line-height:1.4">${linkify(esc(item.text))}</div>
       <button onclick="deleteListItem('${currentListType}','${item.id}')" style="background:none;border:none;color:var(--text-dimmer);font-size:18px;cursor:pointer;padding:0 4px;line-height:1;flex-shrink:0">×</button>`;
     list.appendChild(el);
   });
@@ -5674,6 +5690,20 @@ function closeSettings(e) {
   document.getElementById("settings-overlay").classList.remove("open");
 }
 
+
+function toggleShutdownRitual() {
+  const s = getSettings(); s.showShutdownRitual = !(s.showShutdownRitual !== false); saveSettings(s);
+  const el = document.getElementById("shutdown-ritual-wrap");
+  if (el) el.style.display = s.showShutdownRitual !== false ? "" : "none";
+  updateSettingsUI();
+}
+
+function toggleValuesAct() {
+  const s = getSettings(); s.showValuesAct = !(s.showValuesAct !== false); saveSettings(s);
+  const el = document.getElementById("reflect-values-wrap");
+  if (el) el.style.display = s.showValuesAct !== false ? "" : "none";
+  updateSettingsUI();
+}
 function updateSettingsUI() {
   const account = getAccount();
   const dot = document.getElementById("settings-sync-dot");
@@ -6838,7 +6868,7 @@ function openProjReviewPanel(type) {
     list.innerHTML = items.map(item => `
       <div style="display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
         <span style="color:${cfg.color};flex-shrink:0;font-size:12px;margin-top:2px">•</span>
-        <span style="font-size:13px;color:var(--text);line-height:1.4">${esc(item.text)}</span>
+        <span style="font-size:13px;color:var(--text);line-height:1.4">${linkify(esc(item.text))}</span>
       </div>`).join("");
   }
 
@@ -13464,36 +13494,93 @@ function openIncantationReader() {
 
 
 // ── Shutdown ritual suggested activities ─────────────────────────────────────
-const SHUTDOWN_ACTIVITIES = [
-  // Decompression
-  { group: "Decompression", label: "Walk — no phone, no podcast", emoji: "🚶" },
-  { group: "Decompression", label: "Shower or wash your face", emoji: "🚿" },
-  { group: "Decompression", label: "Sit outside for 10 minutes", emoji: "🌳" },
-  { group: "Decompression", label: "Stretch or lie on the floor", emoji: "🧘" },
-  { group: "Decompression", label: "Tea or a slow drink — no screen", emoji: "☕" },
-  // Connection
-  { group: "Connection", label: "Call or message someone you care about", emoji: "📞" },
-  { group: "Connection", label: "Have a real conversation — not about work", emoji: "💬" },
-  { group: "Connection", label: "Watch something together", emoji: "🎬" },
-  // Body
-  { group: "Body", label: "Eat a proper meal — at the table", emoji: "🍽️" },
-  { group: "Body", label: "Light movement — not a workout", emoji: "🏃" },
-  { group: "Body", label: "Get into bed early — no phone", emoji: "🛏️" },
-  // Mind
-  { group: "Mind", label: "Read fiction — not news, not self-help", emoji: "📖" },
-  { group: "Mind", label: "Music — something you actually like", emoji: "🎵" },
-  { group: "Mind", label: "Journal a few lines — freeform", emoji: "✍️" },
-  { group: "Mind", label: "Do something with your hands", emoji: "🛠️" },
-  // Low effort
-  { group: "Low effort", label: "Watch something light and easy", emoji: "📺" },
-  { group: "Low effort", label: "Play a game — something fun, not productive", emoji: "🎮" },
-  { group: "Low effort", label: "Browse something you actually enjoy", emoji: "🌐" },
+const _DEFAULT_SHUTDOWN_ACTIVITIES = [
+  { group:"Decompression", label:"Walk — no phone, no podcast",               emoji:"🚶" },
+  { group:"Decompression", label:"Shower or wash your face",                   emoji:"🚿" },
+  { group:"Decompression", label:"Sit outside for 10 minutes",                 emoji:"🌳" },
+  { group:"Decompression", label:"Stretch or lie on the floor",                emoji:"🧘" },
+  { group:"Decompression", label:"Tea or a slow drink — no screen",            emoji:"☕" },
+  { group:"Connection",    label:"Call or message someone you care about",     emoji:"📞" },
+  { group:"Connection",    label:"Have a real conversation — not about work",  emoji:"💬" },
+  { group:"Connection",    label:"Watch something together",                   emoji:"🎬" },
+  { group:"Body",          label:"Eat a proper meal — at the table",           emoji:"🍽️" },
+  { group:"Body",          label:"Light movement — not a workout",             emoji:"🏃" },
+  { group:"Body",          label:"Get into bed early — no phone",              emoji:"🛏️" },
+  { group:"Mind",          label:"Read fiction — not news, not self-help",     emoji:"📖" },
+  { group:"Mind",          label:"Music — something you actually like",        emoji:"🎵" },
+  { group:"Mind",          label:"Journal a few lines — freeform",             emoji:"✍️" },
+  { group:"Mind",          label:"Do something with your hands",               emoji:"🛠️" },
+  { group:"Low effort",    label:"Watch something light and easy",             emoji:"📺" },
+  { group:"Low effort",    label:"Play a game — something fun, not productive",emoji:"🎮" },
+  { group:"Low effort",    label:"Browse something you actually enjoy",        emoji:"🌐" },
 ];
+const SHUTDOWN_ACTIVITIES_SK = "yd2-shutdown-activities";
+
+function getShutdownActivities() {
+  try {
+    const saved = localStorage.getItem(SHUTDOWN_ACTIVITIES_SK);
+    if (saved) return JSON.parse(saved);
+  } catch(e) {}
+  return _DEFAULT_SHUTDOWN_ACTIVITIES;
+}
+function saveShutdownActivities(arr) {
+  localStorage.setItem(SHUTDOWN_ACTIVITIES_SK, JSON.stringify(arr));
+}
+// Keep SHUTDOWN_ACTIVITIES as a getter for backward compat
+Object.defineProperty(window, "SHUTDOWN_ACTIVITIES", { get: () => getShutdownActivities() });
+
+function openShutdownActivityEditor() {
+  const el = document.getElementById("shutdown-activity-editor-overlay");
+  if (el) { el.style.display = "flex"; renderShutdownActivityEditorList(); }
+}
+function closeShutdownActivityEditor() {
+  const el = document.getElementById("shutdown-activity-editor-overlay");
+  if (el) el.style.display = "none";
+}
+function renderShutdownActivityEditorList() {
+  const list = document.getElementById("shutdown-editor-list");
+  if (!list) return;
+  const acts = getShutdownActivities();
+  list.innerHTML = "";
+  acts.forEach((a, i) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--bg-input);border-radius:6px;margin-bottom:6px;border:1px solid var(--border)";
+    row.innerHTML =
+      `<input value="${a.emoji||""}" maxlength="2" style="width:36px;text-align:center;padding:5px;border-radius:5px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px" onchange="editShutdownActivity(${i},'emoji',this.value)" />` +
+      `<select style="padding:5px 6px;border-radius:5px;border:1px solid var(--border);background:var(--bg);color:var(--text-muted);font-size:10px;font-family:'DM Mono',monospace;flex-shrink:0" onchange="editShutdownActivity(${i},'group',this.value)">` +
+      ["Decompression","Connection","Body","Mind","Low effort"].map(g => `<option${a.group===g?" selected":""}>${g}</option>`).join("") +
+      `</select>` +
+      `<input value="${esc(a.label)}" style="flex:1;padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px" onchange="editShutdownActivity(${i},'label',this.value)" />` +
+      `<button onclick="deleteShutdownActivity(${i})" style="background:none;border:none;color:#B05C5C;font-size:16px;cursor:pointer;padding:0 4px;flex-shrink:0">×</button>`;
+    list.appendChild(row);
+  });
+}
+function editShutdownActivity(i, field, value) {
+  const acts = getShutdownActivities();
+  if (acts[i]) { acts[i][field] = value.trim(); saveShutdownActivities(acts); }
+}
+function deleteShutdownActivity(i) {
+  const acts = getShutdownActivities();
+  acts.splice(i, 1); saveShutdownActivities(acts); renderShutdownActivityEditorList();
+}
+function addShutdownActivity() {
+  const acts = getShutdownActivities();
+  acts.push({ group:"Decompression", label:"New activity", emoji:"✨" });
+  saveShutdownActivities(acts); renderShutdownActivityEditorList();
+  // Scroll to bottom
+  const list = document.getElementById("shutdown-editor-list");
+  if (list) setTimeout(() => list.scrollTop = list.scrollHeight, 50);
+}
+function resetShutdownActivities() {
+  localStorage.removeItem(SHUTDOWN_ACTIVITIES_SK);
+  renderShutdownActivityEditorList();
+  showToast("Reset to defaults ✓");
+}
 
 function renderShutdownActivities(container) {
   // Group by category
   const groups = {};
-  SHUTDOWN_ACTIVITIES.forEach(a => {
+  getShutdownActivities().forEach(a => {
     if (!groups[a.group]) groups[a.group] = [];
     groups[a.group].push(a);
   });
@@ -13545,7 +13632,7 @@ function renderShutdownActivities(container) {
   const renderList = () => {
     listEl.innerHTML = "";
     const shown = _activeGroup
-      ? SHUTDOWN_ACTIVITIES.filter(a => a.group === _activeGroup)
+      ? getShutdownActivities().filter(a => a.group === _activeGroup)
       : SHUTDOWN_ACTIVITIES;
     shown.forEach(a => {
       const item = document.createElement("button");
@@ -14605,9 +14692,12 @@ function showPage(name) {
   // Restore scroll position for this tab (after render so content exists)
   requestAnimationFrame(() => {
     const _arrivingPage = document.getElementById("page-" + name);
-    if (_arrivingPage && _scrollMemory[name] !== undefined) {
+    if (_arrivingPage) {
       const _arrivingScroll = _arrivingPage.querySelector(".scroll-area");
-      if (_arrivingScroll) _arrivingScroll.scrollTop = _scrollMemory[name];
+      if (_arrivingScroll) {
+        // Restore remembered position, or reset to top
+        _arrivingScroll.scrollTop = _scrollMemory[name] || 0;
+      }
     }
   });
 
@@ -14629,6 +14719,9 @@ function showPage(name) {
     renderEdgeSuggestions();
     renderEcTodayList();
     renderEodDistortionSection();
+    // Values check-in wrap visibility
+    const _rvw = document.getElementById("reflect-values-wrap");
+    if (_rvw) _rvw.style.display = getSettings().showValuesAct !== false ? "" : "none";
     // Auto-open trigger capture if compensatory_child was logged today
     const todayModeNow = (moodData[today()] || {}).mode;
     if (todayModeNow === "compensatory_child") {
@@ -15088,51 +15181,6 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
 
 
 <!-- ===== MORNING RITUAL OVERLAY ===== -->
-<div id="morning-ritual-overlay" style="display:none;position:fixed;inset:0;z-index:400;background:var(--bg);flex-direction:column;overflow:hidden">
-
-  <!-- Header -->
-  <div style="padding:18px 20px 0;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
-    <div class="mono" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px">MORNING RITUAL</div>
-    <button onclick="closeMorningRitual(true)" style="background:none;border:none;color:var(--text-dimmer);font-size:11px;cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:0.5px">skip →</button>
-  </div>
-
-  <!-- Incantation scroll area -->
-  <div style="flex:1;overflow-y:auto;padding:20px 22px 0">
-
-    <!-- Preamble -->
-    <div style="text-align:center;margin-bottom:24px">
-      <div style="font-size:28px;margin-bottom:10px">🌅</div>
-      <div class="mono" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px">READ THIS ALOUD</div>
-      <div style="font-size:11px;color:var(--text-dimmer);margin-top:4px;font-style:italic">Slow. Low. Steady.</div>
-    </div>
-
-    <!-- Incantation lines -->
-    <div id="morning-incantation-lines" style="margin-bottom:28px"></div>
-
-    <!-- Separator -->
-    <div style="height:1px;background:var(--border);margin:0 0 20px"></div>
-
-    <!-- One adult action input — feeds anchor task -->
-    <div style="margin-bottom:8px">
-      <div class="mono" style="font-size:9px;color:#C8962A;letter-spacing:2px;margin-bottom:8px">TODAY, MY ONE ADULT ACTION IS</div>
-      <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;line-height:1.5">Not a task list. One thing. The one that requires showing up as an adult — especially if it feels exposing.</div>
-      <div style="background:var(--bg-card);border:1px solid var(--accent);border-radius:8px;padding:4px 4px 4px 14px;display:flex;align-items:center;gap:8px">
-        <input type="text" id="morning-action-input"
-          placeholder="Name one thing..."
-          style="flex:1;padding:10px 0;font-size:15px;background:none;border:none;outline:none;color:var(--text);font-family:'Playfair Display',serif"
-          onkeydown="if(event.key==='Enter'&&this.value.trim()){closeMorningRitual(false);}" />
-      </div>
-    </div>
-
-  </div>
-
-  <!-- Footer -->
-  <div style="padding:14px 20px;flex-shrink:0;border-top:1px solid var(--border);background:var(--bg)">
-    <button onclick="closeMorningRitual(false)" style="width:100%;padding:14px;border:none;border-radius:8px;background:var(--accent);color:#fff;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:1px;cursor:pointer">BEGIN THE DAY →</button>
-  </div>
-
-</div>
-
 <!-- ===== MORNING RITUAL OVERLAY ===== -->
 <div id="morning-ritual-overlay" style="display:none;position:fixed;inset:0;z-index:400;background:var(--bg);flex-direction:column;overflow:hidden">
 
@@ -15142,14 +15190,31 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
       <div class="mono" id="morning-date-label" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px;margin-bottom:3px"></div>
       <div class="mono" style="font-size:13px;color:var(--text-heading);letter-spacing:2px;font-weight:600">MORNING RITUAL</div>
     </div>
-    <div style="display:flex;align-items:center;gap:10px">
+    <div style="display:flex;align-items:center;gap:8px">
       <button class="info-btn" onclick="openInfoModal('morning_ritual')"><span class="info-btn-circle">?</span></button>
+      <button onclick="openMorningRitualEditor()" style="background:none;border:1px solid var(--border);border-radius:12px;padding:4px 10px;font-family:'DM Mono',monospace;font-size:9px;color:var(--text-dimmer);cursor:pointer;letter-spacing:0.5px">edit ✏</button>
       <button onclick="closeMorningRitual(true)" style="background:none;border:none;color:var(--text-dimmer);font-size:13px;font-family:'DM Mono',monospace;cursor:pointer;padding:4px 8px;border:1px solid var(--border);border-radius:12px">skip →</button>
     </div>
   </div>
 
   <!-- Scrollable content -->
   <div style="flex:1;overflow-y:auto;padding:20px 22px">
+
+    <!-- Morning audio player -->
+    <div id="morning-audio-wrap" style="display:none;margin-bottom:16px;padding:10px 12px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:1px">🎵 MORNING SOUND</div>
+        <button onclick="removeMorningAudio()" style="background:none;border:none;color:var(--text-dimmer);font-size:11px;cursor:pointer;font-family:'DM Mono',monospace;padding:0">remove ×</button>
+      </div>
+      <div id="morning-audio-name" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+      <audio id="morning-audio-player" controls style="width:100%;height:36px;outline:none"></audio>
+    </div>
+    <div id="morning-audio-upload-wrap" style="margin-bottom:16px">
+      <label for="morning-audio-input" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;border:1px dashed var(--border);border-radius:8px;cursor:pointer;font-family:'DM Mono',monospace;font-size:10px;color:var(--text-dimmer)">
+        <span style="font-size:14px">🎵</span><span>Add morning sound (MP3 / WAV / any audio)</span>
+      </label>
+      <input type="file" id="morning-audio-input" accept="audio/*" style="display:none" onchange="handleMorningAudioUpload(event)" />
+    </div>
 
     <!-- Saved embodiment lines from last night -->
     <div id="morning-saved-lines"></div>
@@ -15369,6 +15434,24 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
     <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0">
       <button onclick="resetMorningRitualToDefault()" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:6px;background:none;font-family:'DM Mono',monospace;font-size:10px;color:var(--text-dimmer);cursor:pointer">Reset to default</button>
       <button onclick="saveMorningRitualEdit()" style="flex:2;padding:10px;border:none;border-radius:6px;background:var(--accent);color:#fff;font-family:'DM Mono',monospace;font-size:10px;cursor:pointer;letter-spacing:0.5px">Save changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SHUTDOWN ACTIVITY EDITOR ===== -->
+<div id="shutdown-activity-editor-overlay" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.75);align-items:center;justify-content:center;padding:16px;box-sizing:border-box">
+  <div style="background:var(--bg);border-radius:10px;width:100%;max-width:500px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+      <div class="mono" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px">EDIT SHUTDOWN ACTIVITIES</div>
+      <button onclick="closeShutdownActivityEditor()" style="background:none;border:none;color:var(--text-dimmer);font-size:20px;cursor:pointer;line-height:1;padding:0 4px">×</button>
+    </div>
+    <div style="padding:12px 16px;font-size:10px;color:var(--text-dimmer);border-bottom:1px solid var(--border);flex-shrink:0">
+      Edit emoji, group, and label inline. Changes save automatically.
+    </div>
+    <div id="shutdown-editor-list" style="flex:1;overflow-y:auto;padding:12px 16px"></div>
+    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0">
+      <button onclick="resetShutdownActivities()" style="flex:1;padding:9px;border:1px solid var(--border);border-radius:6px;background:none;font-family:'DM Mono',monospace;font-size:9px;color:var(--text-dimmer);cursor:pointer">Reset to defaults</button>
+      <button onclick="addShutdownActivity()" style="flex:2;padding:9px;border:none;border-radius:6px;background:#3D8A5E;color:#fff;font-family:'DM Mono',monospace;font-size:10px;cursor:pointer;letter-spacing:0.5px">+ Add activity</button>
     </div>
   </div>
 </div>
