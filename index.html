@@ -13217,16 +13217,26 @@ function computeWeeklyNonNegStats() {
 // ═════════════════════════════════════════════════════════════════════
 
 const INCANTATION = [
-  "I do not need to catch up today. I need to move — one useful step, taken with courage.",
-  "Discouragement is not the same as inability. When I feel flat or lost, it means I’ve temporarily lost sight of where I’m heading, not that something is broken in me that needs managing. There is no separate wounded part to protect — there is one person, me, deciding what to make of this morning.",
-  "I do not measure myself against anyone. Comparison on the ladder of better-or-worse is a trap; the only question that matters is whether my next act moves me toward the people I belong to and the life I’m building with them. When someone stronger or more capable appears, that changes nothing about my own task.",
-  "I lead by contributing, not by proving. I provide safety, direction, and stability for my family not because I’ve earned the right through some internal victory, but because contribution is how a life gets its worth. That starts with the first honest thing I do today.",
-  "I don’t need favorable circumstances to act well. Whatever is in front of me — discomfort, uncertainty, a hard conversation — is material I get to use, not a sentence handed down to me. I decide its meaning by what I do with it.",
-  "Courage is not the absence of inferiority feelings. It’s acting anyway, in the direction of contribution, one small honest step at a time."
+  "I am in harmony with life. I welcome every new day with an open heart. Life is full of beautiful possibilities, and I am ready to receive them. I trust the unfolding of my journey. Everything I need to grow, flourish, and experience joy is cultivated within me and around me.",
+  "Abundance flows through me. I am worthy of prosperity, meaningful work, financial freedom, and beautiful experiences. I recognize opportunities, make wise decisions, and create value wherever I go. My relationship with money is peaceful, conscious, and abundant.",
+  "I choose love. Love is the foundation of my thoughts, words, and actions. I appreciate people, celebrate their happiness, and bring kindness wherever I go. I welcome genuine friendships, deep connections, and a loving relationship into my life.",
+  "My mind is clear, creative, and powerful. My curiosity is a gift. My intelligence serves creation, wisdom, and discovery. I focus my energy on what matters. My ideas become meaningful actions, and my actions create beautiful results.",
+  "I am grateful for this moment. I find joy in nature, sunshine, meaningful conversations, good food, movement, and the beauty of existence. I don’t postpone happiness. I allow myself to experience it right here, right now.",
+  "I am becoming the person I admire. I act with courage, patience, honesty, and kindness. I honor my word. I take small steps with great intention. I celebrate progress, appreciate the journey, and enjoy becoming more of myself every day.",
+  "My life is an expression of joy. I give myself permission to thrive. I welcome adventure, freedom, laughter, creativity, nature, connection, and wonder. I have so much love to give and so much beauty to experience. I am here to live fully."
 ];
 
 const MORNING_SK = "yd2-morning-ritual";
 const MORNING_RITUAL_CUSTOM_SK = "yd2-morning-ritual-custom";
+const MORNING_RITUAL_VER_SK = "yd2-morning-ritual-ver";
+const MORNING_ROTATION_START_SK = "yd2-morning-rotation-start";
+// One-time migration: the new default list replaces any earlier saved custom text
+try {
+  if (localStorage.getItem(MORNING_RITUAL_VER_SK) !== "2") {
+    localStorage.removeItem(MORNING_RITUAL_CUSTOM_SK);
+    localStorage.setItem(MORNING_RITUAL_VER_SK, "2");
+  }
+} catch(e) {}
 const MORNING_AUDIO_DB_NAME = "yd2-morning-audio";
 const MORNING_AUDIO_STORE   = "audio";
 const MORNING_AUDIO_KEY     = "morning-sound";
@@ -13237,6 +13247,28 @@ function getIncantation() {
     if (custom) { const lines = JSON.parse(custom); if (Array.isArray(lines) && lines.length) return lines; }
   } catch(e) {}
   return INCANTATION;
+}
+
+// Daily rotation: today's affirmation moves to the top, the rest keep their original order.
+function _morningDayNumber() {
+  const d = new Date(Date.now() - 3*3600*1000); // day resets at 3am, same as the ritual
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+function getRotatedIncantation() {
+  const lines = getIncantation();
+  const n = lines.length;
+  if (n < 2) return lines.slice();
+  let start;
+  try {
+    start = parseInt(localStorage.getItem(MORNING_ROTATION_START_SK), 10);
+    if (isNaN(start)) { start = _morningDayNumber(); localStorage.setItem(MORNING_ROTATION_START_SK, String(start)); }
+  } catch(e) { start = _morningDayNumber(); }
+  const idx = (((_morningDayNumber() - start) % n) + n) % n;
+  return [lines[idx]].concat(lines.filter((_, i) => i !== idx));
+}
+function _splitAffirmation(line) {
+  const m = line.match(/^(.+?[.!?])\s+([\s\S]+)$/);
+  return m ? { title: m[1], body: m[2] } : { title: "", body: line };
 }
 function openMorningRitualEditor() {
   const el = document.getElementById("morning-editor-overlay"); if (!el) return;
@@ -13379,15 +13411,15 @@ function openMorningRitual() {
   const container = document.getElementById("morning-incantation-lines");
   if (container) {
     container.innerHTML = "";
-    const _activeLines = typeof getIncantation === "function" ? getIncantation() : INCANTATION;
-    _activeLines.forEach((_line, _i) => {
+    const _activeLines = typeof getRotatedIncantation === "function" ? getRotatedIncantation() : INCANTATION;
+    _activeLines.forEach((_line) => {
+      const _p = _splitAffirmation(_line);
       const div = document.createElement("div");
       div.style.cssText = "padding:14px 16px;margin-bottom:10px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);border-left:3px solid #4A90A4";
+      const _linkify = (t) => (typeof linkify === "function" ? linkify(esc(t)) : esc(t));
       div.innerHTML =
-        '<div style="display:flex;gap:10px;align-items:flex-start">' +
-        '<span style="font-family:\'DM Mono\',monospace;font-size:9px;color:#4A90A4;letter-spacing:1px;padding-top:4px;flex-shrink:0;min-width:16px">' + (_i + 1) + '</span>' +
-        '<div style="font-size:14px;color:var(--text-heading);line-height:1.75;font-family:serif;font-style:italic;font-weight:400">' + (typeof linkify === "function" ? linkify(esc(_line)) : esc(_line)) + '</div>' +
-        '</div>';
+        (_p.title ? '<div style="font-size:15px;color:var(--text-heading);line-height:1.5;font-family:serif;font-weight:600;margin-bottom:6px">' + _linkify(_p.title) + '</div>' : '') +
+        '<div style="font-size:14px;color:var(--text-heading);line-height:1.75;font-family:serif;font-style:italic;font-weight:400">' + _linkify(_p.body) + '</div>';
       container.appendChild(div);
     });
   }
