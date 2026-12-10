@@ -193,6 +193,7 @@
     /* Full-screen modal overlay for info bubbles */
     .info-overlay { display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:300;align-items:center;justify-content:center;padding:24px; }
     .info-overlay.open { display:flex; }
+    #info-overlay { z-index:550; } /* help modals must sit above full-screen overlays (ritual 400, event chain 450, sheets 500) */
     .info-modal { background:var(--bg-card);border:1px solid var(--border-strong);border-radius:12px;padding:20px;max-width:360px;width:100%;max-height:80vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.5);font-family:'Inter',sans-serif;font-size:13px;color:var(--text);line-height:1.7; }
     .info-modal-title { font-weight:600;color:var(--text-heading);font-size:14px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border); }
     .info-modal b { color:var(--text-heading);font-weight:600; }
@@ -239,8 +240,9 @@
     <div class="topbar">
       <!-- Mode status strip — always visible, taps through to Reflect -->
       <!-- Incantation re-read link -->
-      <div onclick="openIncantationReader()" style="cursor:pointer;text-align:right;padding:6px 0 2px;margin-bottom:-4px">
-        <span class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:1px">📖 morning ritual</span>
+      <div style="text-align:right;padding:0;margin-bottom:-4px">
+        <span onclick="openEveningGratitude()" class="mono" style="display:inline-block;cursor:pointer;padding:6px 0 2px;margin-right:14px;font-size:8px;color:var(--text-dimmer);letter-spacing:1px">🌙 evening gratitude</span>
+        <span onclick="openIncantationReader()" class="mono" style="display:inline-block;cursor:pointer;padding:6px 0 2px;font-size:8px;color:var(--text-dimmer);letter-spacing:1px">📖 morning ritual</span>
       </div>
       <div id="today-mode-strip" onclick="showPage('reflect')" style="cursor:pointer;margin:-14px -18px 14px;padding:9px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);transition:background 0.3s;background:var(--accent-dim,rgba(255,255,255,0.03))">
         <div style="display:flex;align-items:center;gap:10px">
@@ -1910,7 +1912,10 @@ const decodeEntities = (s) => String(s||"")
   .replace(/&#39;/g,"'");
 
 
-const today = () => new Date().toISOString().split("T")[0];
+// ── Dates: every date KEY (YYYY-MM-DD) follows the phone's local calendar, never UTC ──
+const dateKey = (d) => { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const parseDateKey = (k) => { const p = String(k).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); };  // local midnight
+const today = () => dateKey();
 const ld = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -2003,14 +2008,14 @@ function loadAll() {
   loadIfthen();
   // Auto-delete tasks older than 7 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 7);
-  const cutoffStr = cutoff.toISOString().split("T")[0];
+  const cutoffStr = dateKey(cutoff);
   const before = tasks.length;
   tasks = tasks.filter(t => t.done || t.createdAt >= cutoffStr);
   if (tasks.length !== before) sv(SK.tasks, tasks);
 
   // Prune history2 to last 90 days (heatmaps only show 30, streaks need ~60)
   const hist90 = new Date(); hist90.setDate(hist90.getDate() - 90);
-  const hist90Str = hist90.toISOString().split("T")[0];
+  const hist90Str = dateKey(hist90);
   const histKeys = Object.keys(history2);
   const oldHistKeys = histKeys.filter(k => k < hist90Str);
   if (oldHistKeys.length) {
@@ -2207,7 +2212,7 @@ function renderToday() {
   // Morning skip prompts — show yesterday's unchecked habits if it's before noon
   const hour = new Date().getHours();
   if (hour < 15) {
-    const yesterday = (() => { const d=new Date(); d.setDate(d.getDate()-1); return d.toISOString().split("T")[0]; })();
+    const yesterday = (() => { const d=new Date(); d.setDate(d.getDate()-1); return dateKey(d); })();
     const yesterdayChecked = ld(SK.hist, {})[yesterday] || {};
     const skippedYesterday = habits.filter(h => !yesterdayChecked[h.id]);
     if (skippedYesterday.length) {
@@ -2939,7 +2944,7 @@ function switchProgView(v) {
 function getDays(n) {
   return Array.from({ length: n }, (_, i) => {
     const d = new Date(); d.setDate(d.getDate() - (n - 1 - i));
-    return d.toISOString().split("T")[0];
+    return dateKey(d);
   });
 }
 
@@ -3223,7 +3228,7 @@ function renderFocus() {
 
   // Auto-pull from yesterday's What is Next once per day
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate()-1);
-  const yKey = yesterday.toISOString().split("T")[0];
+  const yKey = dateKey(yesterday);
   const yRef = reflections[yKey];
   const alreadyPulled = ld("yd2-pulled-" + t, false);
   // Pull "carry forward" (v4.1 field) or fall back to legacy "next"
@@ -3579,22 +3584,6 @@ const INFO_CONTENT = {
       </div>
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">After selecting a pattern, the app shows a short reframe — not to fix the thought, but to create one inch of distance from it. That distance is enough to act from. Patterns logged here feed into the weekly and monthly Schema Patterns dashboard.</p>`
   },
-  thought: {
-    title: "💭 What thought is making this hard?",
-    body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">This is the most important field. ADHD brains often have a <b>layer of thought between them and a task</b> that operates below awareness. The goal is to surface it.</p>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:12px">
-        <b style="color:var(--text-heading)">Common patterns to look for:</b><br/>
-        • <b>Perfectionism:</b> "It has to be perfect or it doesn't count" / "If I start and it's bad, that's worse than not starting"<br/>
-        • <b>All-or-nothing:</b> "I can't do just part of it" / "If I can't finish it now, there's no point starting"<br/>
-        • <b>Should statements:</b> "I should be able to do this easily" / "Normal people don't struggle with this"<br/>
-        • <b>Catastrophizing:</b> "If I mess this up, everything falls apart"<br/>
-        • <b>Avoidance story:</b> "I'll do it when I feel more ready" / "I need to be in the right headspace"<br/>
-        • <b>Overwhelm thought:</b> "There's too much, I don't know where to start"<br/><br/>
-        <b style="color:var(--text-heading)">It's okay if it sounds irrational.</b><br/>
-        Write it exactly as it sounds in your head — not the sanitised version. The raw version is the one worth examining.
-      </div>`
-  },
   anchor: {
     title: "⚓ What is the Daily Anchor?",
     body: `
@@ -3656,32 +3645,6 @@ const INFO_CONTENT = {
         <b style="color:var(--text-heading)">If the plan doesn't fit today:</b><br/>
         Write a new one in the Shutdown Ritual tonight, or update it in your weekly review.
       </div>`
-  },
-  compensatory_child: {
-    title: "🎭 Understanding Compensatory Happy Child",
-    body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Compensatory Happy Child is one of the most important — and hardest to see — modes in Schema Therapy. It looks like genuine aliveness from the outside. It can feel like aliveness from the inside. The difference is what is underneath it.</p>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">How to tell the difference:</b><br/><br/>
-        <b style="color:#F5A623">Free Happy Child</b> is present, spontaneous, and genuinely light. It does not need anything to justify itself. It appears when nothing threatening is happening. You can stay in it even when seriousness is required — and return to it naturally.<br/><br/>
-        <b style="color:#E8A020">Compensatory Happy Child</b> is activated by something threatening. It appears after — or during — a moment of exposure, comparison, judgment, or a demand for full adult presence. The lightness is a coping mechanism, not a natural state. The tell-tale sign: it disappears the moment real seriousness is required, or becomes defensive when pressed.
-      </div>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">The inner sequence that creates it:</b><br/><br/>
-        <b>1. Exposure activates.</b> Something happens that threatens the sense of competence, worth, masculinity, or social solidity. It might be subtle — someone more accomplished in the room, a task that requires full adult accountability, an intimate moment that demands real presence.<br/><br/>
-        <b>2. Vulnerable material gets triggered.</b> The feeling underneath: small, weak, behind, not enough, exposed, lesser than. This is Vulnerable Child activating.<br/><br/>
-        <b>3. The compensatory move.</b> Instead of staying in Vulnerable Child (which feels too exposed) or moving to Healthy Adult (which requires claiming full adult presence), the system retreats into charm, humor, softness, and boyishness. "If I stay light, I cannot fully fail — because I am not fully standing there as a man."<br/><br/>
-        <b>4. The protection works, temporarily.</b> The threat feels reduced. But the unmet need — to be genuinely seen as a capable, grounded adult — remains unmet. And the opportunity to build real groundedness is missed.
-      </div>
-      <div style="padding:10px 12px;background:#E8A0200d;border-radius:6px;font-size:11px;color:var(--text-muted);border-left:2px solid #E8A020;margin-bottom:10px">
-        <b style="color:#E8A020">What Schema Therapy says to do about it:</b><br/>
-        The goal is not to suppress the Happy Child. The free, playful, curious part is real and worth protecting. The goal is to build Healthy Adult strong enough that the compensatory retreat is no longer necessary. When you can stand fully as an adult — grounded, boundaried, capable of being serious when required — the free Happy Child becomes more genuinely available, not less.
-      </div>
-      <div style="padding:10px 12px;background:#3D8A5E0d;border-radius:6px;font-size:11px;color:var(--text-muted);border-left:2px solid #3D8A5E">
-        <b style="color:#3D8A5E">What ACT adds:</b><br/>
-        You do not have to eliminate the insecurity before you act like an adult. ACT says: notice the vulnerability, make room for it, and act from your values anyway. Carry the feeling of being lesser, exposed, or not enough — and take the adult action regardless. That is how the Healthy Adult gets built. Not by eliminating the difficult feeling first, but by acting despite it, repeatedly, in small ways.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic;margin-top:10px">The in-moment protocol: 1) Name it — "This is the compensatory move." 2) Find the vulnerable truth — what am I actually feeling? 3) Block the false solution — do not escape into charm. 4) Shift into adult embodiment — slower, clearer, more direct. 5) Do one adult act.</p>`
   },
   monthly_review: {
     title: "🗓️ What Is the Monthly Review?",
@@ -4156,36 +4119,26 @@ const INFO_CONTENT = {
       <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">The check-in takes 10 seconds. The pattern it reveals over weeks is one of the most accurate pictures of who you are actually becoming — not who you intend to be.</p>`
   },
   morning_ritual: {
-    title: "🌅 The Morning Ritual — Why It Works",
+    title: "🌅 The Daily Declaration — Why Intention Changes You",
     body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The morning ritual is a short incantation designed to be read aloud before the day begins. Not as affirmations — as nervous system training. The difference matters.</p>
+      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">This is not positive thinking, and it is not a mood booster. It is a rehearsal. Every morning you get a short window, before the day starts running you, to decide who is going to walk through it &mdash; and to train your brain and body to recognise that person before the first stressor arrives.</p>
       <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">Why read aloud:</b><br/>
-        Silent reading engages the language-processing cortex. Spoken language at a slow, low, steady pace activates the vagal system — the part of the nervous system that regulates emotional tone. You are not trying to convince yourself of something. You are training your nervous system to recognise what adult presence feels like before the day's first exposure happens.<br/><br/>
-        <b style="color:var(--text-heading)">Why this specific text:</b><br/>
-        The incantation was designed for this specific psychological structure: loss, numbness, shame, the sense of being behind, sensitivity, the hidden man still there, and the need for adult leadership. Each line addresses one element directly — not with toxic positivity, but with honest permission and behavioral direction.<br/><br/>
-        <b style="color:var(--text-heading)">The one adult action:</b><br/>
-        The action you write at the bottom is not a to-do item. It is the one thing that requires showing up as an adult that day — the thing that feels slightly exposing. It replaces the generic daily anchor and becomes trackable across the week. Over time, this data shows you which types of actions you consistently set but avoid completing — and that pattern is more useful than the individual entries.<br/><br/>
-        <b style="color:var(--text-heading)">Re-reading during the day:</b><br/>
-        The small "📖 morning ritual" link at the top of Today tab re-opens the incantation anytime. This is useful after a compensatory child moment — reading it again is an interruption protocol of its own.
+        <b style="color:var(--text-heading)">The habit of being yourself:</b><br/>
+        Most mornings run on autopilot. The same thoughts fire, they trigger the same feelings, and the same feelings drive the same choices &mdash; and by mid-morning you have rebuilt yesterday. Neurons that fire together wire together, so whatever you repeat, you become. After enough repetition, a personality is simply a memorised pattern of thinking, feeling and acting that feels familiar enough to be called "me". You cannot become someone new while you keep rehearsing the old person.<br/><br/>
+        <b style="color:var(--text-heading)">What intention actually is:</b><br/>
+        An intention is not a wish, and not a goal you carry with pressure. It is a clear picture of who you are choosing to be, held in the mind. The thought is the blueprint; the feeling is the signal your body receives. Hold a clear intention together with an elevated emotion &mdash; gratitude, love, joy &mdash; and you are no longer just thinking about change, you are beginning to install it. That is why every declaration is in the present tense. You are not asking for the future. You are speaking from it.<br/><br/>
+        <b style="color:var(--text-heading)">Why read slowly, with intention:</b><br/>
+        Skimming keeps the words in the analytical mind, where they stay information. Slowly, with your attention on the meaning and the feeling in your chest, they move from an idea you understand to a state you are in. Do not recite. For each line, pause long enough to feel it being true, even for a few seconds. Read it aloud if you can.<br/><br/>
+        <b style="color:var(--text-heading)">Why one declaration leads each day:</b><br/>
+        Each morning the next declaration moves to the top and the rest follow in their usual order. Treat the one on top as the day's intention: read it first, come back to it at midday, let it set the tone for your choices. Rotating the lead keeps the practice from going numb &mdash; a brain that can predict what is coming stops paying attention to it.<br/><br/>
+        <b style="color:var(--text-heading)">The part that makes it real &mdash; behaviour:</b><br/>
+        Knowledge is for the mind; experience is for the body. You can understand something for years and change nothing, until you act on it and feel the result. Thought sets the direction, but behaviour is what proves it to your nervous system: the action creates an experience, the experience carries emotion, and emotion is what the brain remembers. That is why this screen asks for <b style="color:var(--text-heading)">one adult action</b> &mdash; one concrete thing today that matches the declaration. Small and real beats large and avoided. The value you pick is the lens you carry it out through.<br/><br/>
+        <b style="color:var(--text-heading)">How you will know it is working:</b><br/>
+        Not by how inspired you feel at 7am. By whether the day stops looking like yesterday: a different response at the moment you would normally snap, avoid or shrink; one choice made from the new self instead of the old one. Repeat that, and a state becomes a trait &mdash; what you rehearse on purpose stops requiring effort.<br/><br/>
+        <b style="color:var(--text-heading)">Re-reading and timing:</b><br/>
+        Caught in the old state &mdash; reactive, rushed, flat? The "📖 morning ritual" link at the top of Today reopens the declaration anytime. The ritual resets at 3am, so late nights count as the previous day. Skipping is never punished; the practice is repetition, and coming back matters more than being perfect.
       </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Reset at 3am. If you open the app after midnight but before 3, it counts as the previous day — so night-owl use doesn't trigger it at 2am.</p>`
-  },
-  morning_ritual: {
-    title: "🌅 What Is the Morning Ritual?",
-    body: `
-      <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">The morning ritual is a daily orientation practice — not an affirmation exercise. It opens once per morning and takes 90 seconds. Its job is to set the internal conditions before the day begins setting them for you.</p>
-      <div style="padding:10px 12px;background:var(--bg-input);border-radius:6px;font-size:12px;color:var(--text-muted);margin-bottom:10px">
-        <b style="color:var(--text-heading)">The incantation:</b><br/>
-        Eleven lines designed for your specific pattern — the sense of being behind, the numbing, the compensatory retreat into lightness, the hidden solidity that is still there, the need for adult leadership. Read slowly. Not as motivation. As orientation to what is actually true.<br/><br/>
-        <b style="color:var(--text-heading)">The adult action:</b><br/>
-        One specific thing — not the full list, not the goal. The one action that requires you to show up as an adult today. It feeds directly into your daily anchor task.<br/><br/>
-        <b style="color:var(--text-heading)">The value:</b><br/>
-        Which value you are carrying today. Pre-selects your daily values check-in.<br/><br/>
-        <b style="color:var(--text-heading)">The timing:</b><br/>
-        Resets at 3am each day. Skip if you need to — the ritual does not punish non-completion. But returning to it consistently is part of what it builds.
-      </div>
-      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">The "📖 morning ritual" link in the Today header reopens it anytime for re-reading.</p>`
+      <p style="font-size:11px;color:var(--text-dimmer);font-style:italic">Framework adapted from Joe Dispenza's teaching on intention, repetition and behaviour change.</p>`
   },
   trigger_capture: {
     title: "🚪 Avoidance Log — mapping the pull away",
@@ -4337,7 +4290,7 @@ function getHabitStreak(habitId) {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   for (let i = 0; i < 365; i++) {
-    const key = d.toISOString().split("T")[0];
+    const key = dateKey(d);
     if (history2[key] && history2[key][habitId]) {
       streak++;
       d.setDate(d.getDate() - 1);
@@ -4352,24 +4305,24 @@ function getWeekKey() {
   const day = d.getDay(); // 0=Sun
   const diffToMon = (day === 0 ? -6 : 1 - day);
   const mon = new Date(d); mon.setDate(d.getDate() + diffToMon);
-  return mon.toISOString().split("T")[0]; // Monday date as key
+  return dateKey(mon); // Monday date as key
 }
 
 function getWeekLabel() {
   const key = getWeekKey();
-  const mon = new Date(key);
+  const mon = parseDateKey(key);
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   const fmt = (d) => d.toLocaleDateString("en-US", { month:"short", day:"numeric" });
   return "Week of " + fmt(mon) + " – " + fmt(sun);
 }
 
 function computeWeekStats() {
-  const mon = new Date(getWeekKey());
+  const mon = parseDateKey(getWeekKey());
   let habitTotal = 0, habitDone = 0, taskTotal = 0, taskDone = 0;
   let moodSum = 0, moodCount = 0, energySum = 0, energyCount = 0;
   for (let i = 0; i < 7; i++) {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const key = d.toISOString().split("T")[0];
+    const key = dateKey(d);
     if (key > today()) continue;
     const dayHabits = history2[key] || {};
     habitTotal += habits.length;
@@ -4460,7 +4413,7 @@ function computeWeekStats() {
   const engagementCounts = {};
   for (let i = 0; i < 7; i++) {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const key = d.toISOString().split("T")[0];
+    const key = dateKey(d);
     if (key > today()) continue;
     const m = moodData[key] || {};
     if (m.mode)       modeCounts[m.mode]             = (modeCounts[m.mode]||0) + 1;
@@ -4632,11 +4585,11 @@ function renderWeeklyPage() {
   // Show daily journal entries for this week
   const journalSection = document.getElementById("weekly-journal-entries");
   if (journalSection) {
-    const mon = new Date(getWeekKey());
+    const mon = parseDateKey(getWeekKey());
     let journalHtml = "";
     for (let i = 0; i < 7; i++) {
       const d = new Date(mon); d.setDate(mon.getDate() + i);
-      const key = d.toISOString().split("T")[0];
+      const key = dateKey(d);
       if (key > today()) continue;
       const entry = journalEntries[key];
       if (entry) {
@@ -5047,7 +5000,11 @@ function saveGkcEntry() {
     ci++;
   }
 
-  const entry = { date: today(), gratitude, kindness, connection };
+  persistGkcEntry({ date: today(), gratitude, kindness, connection });
+}
+
+// Shared by the GKC sheet and the evening gratitude popup
+function persistGkcEntry(entry) {
   sv(gkcKey(), entry);
 
   // Keep gkcLog updated (one entry per day)
@@ -6180,6 +6137,13 @@ async function handleImportFile(event) {
     if (data.savedReframes) sv("yd2-saved-reframes",  data.savedReframes);
     if (data.forgivenessDate) sv("yd2-forgiveness-date", data.forgivenessDate);
     if (data.tomorrowTask !== undefined) sv("yd2-tomorrow-task", data.tomorrowTask);
+    if (data.morningRitualCustom)  sv(MORNING_RITUAL_CUSTOM_SK,  data.morningRitualCustom);
+    if (data.morningRotationStart != null) sv(MORNING_ROTATION_START_SK, data.morningRotationStart);
+    if (data.gkcLog) {
+      sv(SK.gkcLog, data.gkcLog);
+      const _g = data.gkcLog.find(e => e && e.date === today());   // today's live entry
+      if (_g) sv(gkcKey(), _g);
+    }
 
     // Reload everything
     loadAll();
@@ -6223,13 +6187,17 @@ function exportAllData() {
     ifthenPlans:   ld("yd2-ifthen", []),
     savedReframes: ld("yd2-saved-reframes", []),
     forgivenessDate: ld("yd2-forgiveness-date", null),
-    tomorrowTask:  ld("yd2-tomorrow-task", "")
+    tomorrowTask:  ld("yd2-tomorrow-task", ""),
+    // Morning ritual: custom text + daily-rotation anchor (audio lives in IndexedDB and is not exported)
+    morningRitualCustom:  ld(MORNING_RITUAL_CUSTOM_SK, null),
+    morningRotationStart: ld(MORNING_ROTATION_START_SK, null),
+    gkcLog:               ld(SK.gkcLog, [])   // gratitude / kindness / connection history
   };
   const blob = new Blob([JSON.stringify(allData, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "myday-backup-" + new Date().toISOString().split("T")[0] + ".json";
+  a.download = "myday-backup-" + dateKey() + ".json";
   a.click();
   URL.revokeObjectURL(url);
   showToast("✓ Data exported");
@@ -7622,7 +7590,7 @@ function renderDopaminePatterns() {
   // Last 14 days heatmap
   const last14 = Array.from({length:14},(_,i)=>{
     const d=new Date(); d.setDate(d.getDate()-13+i);
-    const key=d.toISOString().split("T")[0];
+    const key=dateKey(d);
     const b=dopamineLog.filter(e=>e.date===key&&e.type==="boost").length;
     const dr=dopamineLog.filter(e=>e.date===key&&e.type==="drain").length;
     return {key,b,dr,label:d.toLocaleDateString("en-US",{weekday:"short"})};
@@ -8935,7 +8903,7 @@ function renderContextSwitchSection(container) {
   // Count per day last 7 days
   const days = Array.from({length:7},(_,i)=>{
     const d = new Date(); d.setDate(d.getDate()-6+i);
-    return d.toISOString().split("T")[0];
+    return dateKey(d);
   });
   const countsByDay = days.map(day => switchLog.filter(e=>e.date===day).length);
   const todayCount = countsByDay[6];
@@ -9034,7 +9002,7 @@ function checkForgivenessMode() {
   const d = new Date();
   d.setDate(d.getDate() - 1); // start from yesterday
   for (let i = 0; i < 30; i++) {
-    const key = d.toISOString().split("T")[0];
+    const key = dateKey(d);
     const dayData = history2[key] || {};
     const anyDone = Object.values(dayData).some(Boolean);
     if (!anyDone) {
@@ -9089,7 +9057,7 @@ function getAnchorTask() {
     }
     const data = JSON.parse(raw);
     // Show if set yesterday or today (shutdown sets "tomorrow", today reads it)
-    const yesterday = (() => { const d=new Date(); d.setDate(d.getDate()-1); return d.toISOString().split("T")[0]; })();
+    const yesterday = (() => { const d=new Date(); d.setDate(d.getDate()-1); return dateKey(d); })();
     if (data.setDate === yesterday || data.setDate === today()) return data.task || "";
     return ""; // too old — don't show
   } catch { return ""; }
@@ -9111,7 +9079,7 @@ function getBestDopaBoost() {
 
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 14);
-  const cutoffStr = cutoff.toISOString().split("T")[0];
+  const cutoffStr = dateKey(cutoff);
 
   const recentBoosts = dopamineLog.filter(e =>
     e.type === "boost" && e.date >= cutoffStr && e.date !== today()
@@ -11076,7 +11044,7 @@ function computeMonthStats(monthKey) {
   const daysInMonth = [];
   const d = new Date(year, month-1, 1);
   while (d.getMonth() === month-1) {
-    daysInMonth.push(d.toISOString().split("T")[0]);
+    daysInMonth.push(dateKey(d));
     d.setDate(d.getDate()+1);
   }
 
@@ -12140,7 +12108,7 @@ function detectLessonTrigger() {
 
   // Also pull from recent stuck tasks (last 14 days)
   const twoWeeksAgo = new Date(); twoWeeksAgo.setDate(twoWeeksAgo.getDate()-14);
-  const twoWeeksKey = twoWeeksAgo.toISOString().split("T")[0];
+  const twoWeeksKey = dateKey(twoWeeksAgo);
   for (const proj of projects) {
     for (const sec of proj.sections||[]) {
       for (const task of sec.tasks||[]) {
@@ -12364,7 +12332,7 @@ function saveHaTrackEntry(date, practices, rep) {
   all[date] = { practices, rep, savedAt: new Date().toISOString() };
   // Keep 90 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 90);
-  const cutoffKey = cutoff.toISOString().split("T")[0];
+  const cutoffKey = dateKey(cutoff);
   Object.keys(all).forEach(k => { if (k < cutoffKey) delete all[k]; });
   saveHaTrack(all);
 }
@@ -12546,7 +12514,7 @@ function saveTodayValuesEntry(enacted, easy, hard, note) {
   all[today()] = { enacted, easy, hard, note, savedAt: new Date().toISOString() };
   // Prune to 90 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-90);
-  const cutoffKey = cutoff.toISOString().split("T")[0];
+  const cutoffKey = dateKey(cutoff);
   Object.keys(all).forEach(k => { if (k < cutoffKey) delete all[k]; });
   saveValuesAct(all);
 }
@@ -12555,7 +12523,7 @@ function saveTodayValuesEntry(enacted, easy, hard, note) {
 function getValuesDriftStats(days) {
   const all = loadValuesAct();
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-days);
-  const cutoffKey = cutoff.toISOString().split("T")[0];
+  const cutoffKey = dateKey(cutoff);
   const recent = Object.entries(all).filter(([d]) => d >= cutoffKey);
 
   // Count each value enacted vs enacted under pressure (hard)
@@ -12751,7 +12719,7 @@ function saveTodayTriggers(arr) {
   all[today()] = arr;
   // Prune to 60 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-60);
-  const ck = cutoff.toISOString().split("T")[0];
+  const ck = dateKey(cutoff);
   Object.keys(all).forEach(k => { if (k < ck) delete all[k]; });
   saveTriggerCaptures(all);
 }
@@ -13147,7 +13115,7 @@ function getTomorrowEdge() {
   const all = JSON.parse(localStorage.getItem(TOMORROW_EDGE_SK) || "{}");
   // Return yesterday's edge (written the night before) for today's nudge
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate()-1);
-  const yk = yesterday.toISOString().split("T")[0];
+  const yk = dateKey(yesterday);
   return all[yk] || null;
 }
 
@@ -13156,7 +13124,7 @@ function saveTomorrowEdge(text) {
   all[today()] = text;
   // Prune to 30 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-30);
-  const ck = cutoff.toISOString().split("T")[0];
+  const ck = dateKey(cutoff);
   Object.keys(all).forEach(k => { if (k < ck) delete all[k]; });
   localStorage.setItem(TOMORROW_EDGE_SK, JSON.stringify(all));
 }
@@ -13250,10 +13218,9 @@ function getIncantation() {
 }
 
 // Daily rotation: today's affirmation moves to the top, the rest keep their original order.
-function _morningDayNumber() {
-  const d = new Date(Date.now() - 3*3600*1000); // day resets at 3am, same as the ritual
-  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
-}
+// The ritual day flips at 3am phone-local time: 00:00-02:59 still belongs to the previous day.
+function ritualDayKey() { const d = new Date(); if (d.getHours() < 3) d.setDate(d.getDate() - 1); return dateKey(d); }
+function _morningDayNumber() { const p = ritualDayKey().split("-").map(Number); return Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); }
 function getRotatedIncantation() {
   const lines = getIncantation();
   const n = lines.length;
@@ -13328,28 +13295,67 @@ async function deleteMorningAudioFromDB() {
 async function handleMorningAudioUpload(event) {
   const file = event.target.files[0]; if (!file) return;
   if (!file.type.startsWith("audio/")) { showToast("Please select an audio file", 3000); event.target.value = ""; return; }
-  try { await saveMorningAudioToDB(file, file.name); showToast("Sound saved \u2713"); await loadMorningAudioPlayer(); }
+  try { await saveMorningAudioToDB(file, file.name); showToast("Sound saved \u2713"); await loadMorningAudioPlayer(); playMorningSound(); }
   catch(e) { showToast("Could not save audio", 3000); }
   event.target.value = "";
 }
+// Default sound = Beats.mp3 sitting next to index.html. A sound uploaded via "change" overrides it.
+const MORNING_DEFAULT_SOUND = "Beats.mp3";
+let _morningAudioObjUrl = null, _morningSoundArmed = false;
+
 async function loadMorningAudioPlayer() {
   const aw = document.getElementById("morning-audio-wrap");
-  const uw = document.getElementById("morning-audio-upload-wrap");
-  const ne = document.getElementById("morning-audio-name");
   const pl = document.getElementById("morning-audio-player");
   if (!aw || !pl) return;
-  const r = await getMorningAudioFromDB();
-  if (r && r.blob) {
-    pl.src = URL.createObjectURL(r.blob); if (ne) ne.textContent = r.name || "Morning sound";
-    aw.style.display = "block"; if (uw) uw.style.display = "none";
-  } else { aw.style.display = "none"; if (uw) uw.style.display = "block"; }
+  const ne = document.getElementById("morning-audio-name");
+  const rs = document.getElementById("morning-audio-reset");
+  let r = null; try { r = await getMorningAudioFromDB(); } catch(e) {}
+  if (_morningAudioObjUrl) { URL.revokeObjectURL(_morningAudioObjUrl); _morningAudioObjUrl = null; }
+  const custom = !!(r && r.blob);
+  if (custom) _morningAudioObjUrl = URL.createObjectURL(r.blob);
+  pl.src = custom ? _morningAudioObjUrl : MORNING_DEFAULT_SOUND;
+  if (ne) ne.textContent = custom ? (r.name || "Morning sound") : "Beats";
+  if (rs) rs.style.display = custom ? "inline" : "none";
+  aw.style.display = "block";
 }
-async function removeMorningAudio() {
+function morningAudioFailed() {   // e.g. Beats.mp3 was not uploaded next to index.html
+  const aw = document.getElementById("morning-audio-wrap"); if (aw) aw.style.display = "none";
+  const h = document.getElementById("morning-audio-hint"); if (h) h.style.display = "none";
+}
+// Browsers only allow sound without a tap when they decide to. Try first; if blocked, the first
+// tap anywhere on the ritual screen starts it.
+function playMorningSound() {
+  const pl = document.getElementById("morning-audio-player"); if (!pl) return;
+  const hint = document.getElementById("morning-audio-hint");
+  let p = null; try { p = pl.play(); } catch(e) {}
+  if (p && p.then) p.then(() => { if (hint) hint.style.display = "none"; }).catch(() => _armMorningSoundGesture());
+}
+function _armMorningSoundGesture() {
+  const ov = document.getElementById("morning-ritual-overlay");
+  const hint = document.getElementById("morning-audio-hint");
+  if (hint) hint.style.display = "block";
+  if (!ov || _morningSoundArmed) return;
+  _morningSoundArmed = true;
+  const go = (e) => {
+    ov.removeEventListener("pointerdown", go, true); ov.removeEventListener("keydown", go, true);
+    _morningSoundArmed = false;
+    if (ov.style.display !== "flex" || (e.target && e.target.id === "morning-audio-player")) return;
+    const pl = document.getElementById("morning-audio-player");
+    if (pl) pl.play().then(() => { if (hint) hint.style.display = "none"; }).catch(() => {});
+  };
+  ov.addEventListener("pointerdown", go, true); ov.addEventListener("keydown", go, true);
+}
+async function startMorningSound() { await loadMorningAudioPlayer(); playMorningSound(); }
+function stopMorningSound() {
   const pl = document.getElementById("morning-audio-player");
-  if (pl) { pl.pause(); pl.src = ""; }
-  await deleteMorningAudioFromDB();
-  const aw = document.getElementById("morning-audio-wrap"); const uw = document.getElementById("morning-audio-upload-wrap");
-  if (aw) aw.style.display = "none"; if (uw) uw.style.display = "block"; showToast("Sound removed");
+  if (pl) { pl.pause(); try { pl.currentTime = 0; } catch(e) {} }
+  const h = document.getElementById("morning-audio-hint"); if (h) h.style.display = "none";
+}
+async function removeMorningAudio() {   // "reset": drop the uploaded sound, go back to Beats
+  const pl = document.getElementById("morning-audio-player"); if (pl) pl.pause();
+  try { await deleteMorningAudioFromDB(); } catch(e) {}
+  showToast("Back to the default sound");
+  await loadMorningAudioPlayer(); playMorningSound();
 }
 
 const ACTION_SK  = "yd2-adult-action";   // stores { date, action, done }
@@ -13358,28 +13364,19 @@ const ACTION_SK  = "yd2-adult-action";   // stores { date, action, done }
 function shouldShowMorningRitual() {
   try {
     const data = JSON.parse(localStorage.getItem(MORNING_SK) || "{}");
-    const lastShown = data.lastShown || "";
-    const now = new Date();
-    // Reset at 3am — compute "today's morning key"
-    const morningKey = now.getHours() < 3
-      ? new Date(now.getTime() - 3*3600*1000).toISOString().split("T")[0]
-      : now.toISOString().split("T")[0];
-    return lastShown !== morningKey;
+    return (data.lastShown || "") !== ritualDayKey();
   } catch { return true; }
 }
 
 function markMorningRitualShown() {
-  const now = new Date();
-  const morningKey = now.getHours() < 3
-    ? new Date(now.getTime() - 3*3600*1000).toISOString().split("T")[0]
-    : now.toISOString().split("T")[0];
-  localStorage.setItem(MORNING_SK, JSON.stringify({ lastShown: morningKey }));
+  localStorage.setItem(MORNING_SK, JSON.stringify({ lastShown: ritualDayKey() }));
 }
 
 // ── Open morning ritual ────────────────────────────────────────────────────
 function openMorningRitual() {
   const overlay = document.getElementById("morning-ritual-overlay");
   if (!overlay) return;
+  const _wasOpen = overlay.style.display === "flex";
   overlay.style.display = "flex";
 
   // Set date label
@@ -13452,12 +13449,15 @@ function openMorningRitual() {
     const inp = document.getElementById("morning-action-input");
     if (inp && !inp.value) inp.focus();
   }, 400);
+
+  if (!_wasOpen) startMorningSound();
 }
 
 function closeMorningRitual(skip) {
   const overlay = document.getElementById("morning-ritual-overlay");
   if (!overlay) return;
   overlay.style.display = "none";
+  stopMorningSound();
   markMorningRitualShown();
 
   // Save the adult action if filled
@@ -13487,7 +13487,7 @@ function saveAdultAction(action) {
     all[today()] = { action: action.trim(), done: false, savedAt: new Date().toISOString() };
     // Prune to 90 days
     const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-90);
-    const ck = cutoff.toISOString().split("T")[0];
+    const ck = dateKey(cutoff);
     Object.keys(all).forEach(k => { if (k < ck) delete all[k]; });
     localStorage.setItem(ACTION_SK, JSON.stringify(all));
   } catch(e) {}
@@ -13524,6 +13524,85 @@ function openIncantationReader() {
   openMorningRitual();
 }
 
+
+// ═════════════════════════════════════════════════════════════════════
+// EVENING GRATITUDE
+// Pops up on the first app open from 8pm (phone-local time) until the 3am day change.
+// Its three answers go into slots 1-3 of the existing Gratitude / Kindness / Connection
+// entry for today, so there is one gratitude record, not two.
+// ═════════════════════════════════════════════════════════════════════
+const GRATITUDE_HOUR = 20;
+const GRATITUDE_SHOWN_SK = "yd2-gratitude-shown";   // device-only "already shown tonight" flag
+const EVENING_AFFIRMATION = [
+  "Today is a beautiful beginning.",
+  "I am grateful. I am abundant. I am loved. I am free.",
+  "I choose thoughts that nourish me, actions that elevate me, and a life that brings joy to myself and others.",
+  "Everything I create begins with love."
+];
+
+function isEveningWindow() { const h = new Date().getHours(); return h >= GRATITUDE_HOUR || h < 3; }
+function shouldShowEveningGratitude() {
+  if (!isEveningWindow()) return false;
+  try { return localStorage.getItem(GRATITUDE_SHOWN_SK) !== ritualDayKey(); } catch { return true; }
+}
+// What to open automatically on launch. The evening popup replaces the morning ritual after 8pm.
+function pickStartupRitual() {
+  if (shouldShowEveningGratitude()) return "evening";
+  if (shouldShowMorningRitual() && !isEveningWindow()) return "morning";
+  return null;
+}
+
+function openEveningGratitude() {
+  const ov = document.getElementById("evening-gratitude-overlay"); if (!ov) return;
+  ov.style.display = "flex";
+  const dl = document.getElementById("evening-date-label");
+  if (dl) dl.textContent = new Date().toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" }).toUpperCase();
+  const box = document.getElementById("evening-affirmation");
+  if (box) box.innerHTML = EVENING_AFFIRMATION.map((l, i) => i === 0
+    ? '<div style="font-size:16px;font-family:serif;font-weight:600;color:var(--text-heading);line-height:1.5;margin-bottom:10px">' + esc(l) + '</div>'
+    : '<div style="font-size:14px;font-family:serif;font-style:italic;color:var(--text-heading);line-height:1.75;margin-bottom:' + (i === EVENING_AFFIRMATION.length - 1 ? '0' : '10') + 'px">' + esc(l) + '</div>').join("");
+  const g = (ld(gkcKey(), null) || {}).gratitude || [];
+  for (let i = 0; i < 3; i++) { const el = document.getElementById("evening-g-" + i); if (el) el.value = g[i] || ""; }
+  renderGratitudeHistory();
+}
+
+function closeEveningGratitude(save) {
+  const ov = document.getElementById("evening-gratitude-overlay"); if (!ov) return;
+  ov.style.display = "none";
+  try { localStorage.setItem(GRATITUDE_SHOWN_SK, ritualDayKey()); } catch(e) {}
+  if (save && saveEveningGratitude()) showToast("\ud83c\udf19 Gratitude saved \u2713");
+}
+
+function saveEveningGratitude() {
+  const vals = [0, 1, 2].map(i => { const el = document.getElementById("evening-g-" + i); return el ? el.value.trim() : ""; });
+  if (!vals.some(Boolean)) return false;
+  const entry = ld(gkcKey(), null) || { date: today(), gratitude: [], kindness: [""], connection: [""] };
+  entry.date = entry.date || today();
+  const g = (entry.gratitude || []).slice(); while (g.length < 5) g.push("");
+  vals.forEach((v, i) => { g[i] = v; });
+  entry.gratitude = g;
+  if (!entry.kindness || !entry.kindness.length) entry.kindness = [""];
+  if (!entry.connection || !entry.connection.length) entry.connection = [""];
+  persistGkcEntry(entry);
+  return true;
+}
+
+function eveningGratitudeKey(e, i) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const nx = document.getElementById("evening-g-" + (i + 1));
+  if (nx) nx.focus(); else closeEveningGratitude(true);
+}
+
+function renderGratitudeHistory() {
+  const wrap = document.getElementById("evening-history"), body = document.getElementById("evening-history-body");
+  if (!wrap || !body) return;
+  const log = ld(SK.gkcLog, []).filter(e => e && e.date && e.date !== today() && (e.gratitude || []).some(x => x && x.trim())).slice(0, 14);
+  wrap.style.display = log.length ? "block" : "none";
+  body.innerHTML = log.map(e =>
+    '<div style="margin-bottom:10px"><div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:1px;margin-bottom:3px">' + esc(e.date) + '</div>' +
+    e.gratitude.filter(x => x && x.trim()).map(x => '<div style="font-size:12px;color:var(--text-muted);line-height:1.5">\u2022 ' + esc(x) + '</div>').join("") + '</div>').join("");
+}
 
 // ── Shutdown ritual suggested activities ─────────────────────────────────────
 const _DEFAULT_SHUTDOWN_ACTIVITIES = [
@@ -13715,7 +13794,7 @@ function loadEventChains() {
 function saveEventChains(data) {
   // Prune to 60 days
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-60);
-  const ck = cutoff.toISOString().split("T")[0];
+  const ck = dateKey(cutoff);
   Object.keys(data).forEach(k => { if (k < ck) delete data[k]; });
   localStorage.setItem(EC_SK, JSON.stringify(data));
 }
@@ -14592,7 +14671,7 @@ function loadDistortionLog() {
 
 function saveDistortionLog(data) {
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-60);
-  const ck = cutoff.toISOString().split("T")[0];
+  const ck = dateKey(cutoff);
   Object.keys(data).forEach(k => { if (k < ck) delete data[k]; });
   localStorage.setItem(DISTORTION_SK, JSON.stringify(data));
 }
@@ -14827,9 +14906,11 @@ const _todayMoodInit = moodData[today()] || {};
 if (_todayMoodInit.mode) applyModeAccent(_todayMoodInit.mode);
 renderToday();
 
-// Show morning ritual on first open of the day (reset at 3am)
-if (shouldShowMorningRitual()) {
-  setTimeout(() => openMorningRitual(), 600);
+// Launch ritual: evening gratitude from 8pm, otherwise the morning ritual on first open of the day (reset at 3am)
+{
+  const _launch = pickStartupRitual();
+  if (_launch === "evening") setTimeout(() => openEveningGratitude(), 600);
+  else if (_launch === "morning") setTimeout(() => openMorningRitual(), 600);
 }
 checkForgivenessMode();
 
@@ -15232,28 +15313,27 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
   <!-- Scrollable content -->
   <div style="flex:1;overflow-y:auto;padding:20px 22px">
 
-    <!-- Morning audio player -->
-    <div id="morning-audio-wrap" style="display:none;margin-bottom:16px;padding:10px 12px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border)">
+    <!-- Morning sound: Beats.mp3 by default (plays on open), "change" uploads your own -->
+    <div id="morning-audio-wrap" style="margin-bottom:16px;padding:10px 12px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border)">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:1px">🎵 MORNING SOUND</div>
-        <button onclick="removeMorningAudio()" style="background:none;border:none;color:var(--text-dimmer);font-size:11px;cursor:pointer;font-family:'DM Mono',monospace;padding:0">remove ×</button>
+        <div style="display:flex;align-items:center;gap:12px">
+          <label for="morning-audio-input" class="mono" style="font-size:10px;color:var(--text-dimmer);cursor:pointer">change</label>
+          <button id="morning-audio-reset" onclick="removeMorningAudio()" style="display:none;background:none;border:none;color:var(--text-dimmer);font-size:10px;cursor:pointer;font-family:'DM Mono',monospace;padding:0">reset ×</button>
+        </div>
       </div>
       <div id="morning-audio-name" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
-      <audio id="morning-audio-player" controls style="width:100%;height:36px;outline:none"></audio>
+      <audio id="morning-audio-player" controls preload="auto" onerror="morningAudioFailed()" style="width:100%;height:36px;outline:none"></audio>
+      <div id="morning-audio-hint" class="mono" style="display:none;font-size:9px;color:#C8962A;margin-top:6px;letter-spacing:0.5px">🔈 tap anywhere to start the sound</div>
     </div>
-    <div id="morning-audio-upload-wrap" style="margin-bottom:16px">
-      <label for="morning-audio-input" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;border:1px dashed var(--border);border-radius:8px;cursor:pointer;font-family:'DM Mono',monospace;font-size:10px;color:var(--text-dimmer)">
-        <span style="font-size:14px">🎵</span><span>Add morning sound (MP3 / WAV / any audio)</span>
-      </label>
-      <input type="file" id="morning-audio-input" accept="audio/*" style="display:none" onchange="handleMorningAudioUpload(event)" />
-    </div>
+    <input type="file" id="morning-audio-input" accept="audio/*" style="display:none" onchange="handleMorningAudioUpload(event)" />
 
     <!-- Saved embodiment lines from last night -->
     <div id="morning-saved-lines"></div>
 
     <!-- Incantation lines -->
     <div style="margin-bottom:24px">
-      <div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:2px;margin-bottom:14px">READ SLOWLY. NOT AS AFFIRMATION. AS ORIENTATION.</div>
+      <div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:2px;margin-bottom:14px">A DAILY DECLARATION · READ SLOWLY, WITH INTENTION</div>
       <div id="morning-incantation-lines"></div>
     </div>
 
@@ -15451,6 +15531,49 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
 
 </body>
 
+
+<!-- ===== EVENING GRATITUDE OVERLAY ===== -->
+<div id="evening-gratitude-overlay" style="display:none;position:fixed;inset:0;z-index:400;background:var(--bg);flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);flex-shrink:0">
+    <div>
+      <div class="mono" id="evening-date-label" style="font-size:9px;color:var(--text-dimmer);letter-spacing:2px;margin-bottom:3px"></div>
+      <div class="mono" style="font-size:13px;color:var(--text-heading);letter-spacing:2px;font-weight:600">EVENING GRATITUDE</div>
+    </div>
+    <button onclick="closeEveningGratitude(false)" style="background:none;border:none;color:var(--text-dimmer);font-size:13px;font-family:'DM Mono',monospace;cursor:pointer;padding:4px 8px;border:1px solid var(--border);border-radius:12px">skip →</button>
+  </div>
+  <div style="flex:1;overflow-y:auto;padding:20px 22px">
+    <div class="mono" style="font-size:8px;color:var(--text-dimmer);letter-spacing:2px;margin-bottom:14px">TONIGHT'S DECLARATION · READ SLOWLY, WITH INTENTION</div>
+    <div id="evening-affirmation" style="padding:18px 16px;margin-bottom:24px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);border-left:3px solid #C8962A"></div>
+    <div style="height:1px;background:var(--border);margin-bottom:20px"></div>
+    <div style="margin-bottom:20px">
+      <div class="mono" style="font-size:9px;color:#C8962A;letter-spacing:1.5px;margin-bottom:12px">TODAY I AM GRATEFUL FOR:</div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span class="mono" style="font-size:11px;color:#C8962A;min-width:12px">1</span>
+          <input type="text" id="evening-g-0" placeholder="I am grateful for..." maxlength="200" autocomplete="off" onkeydown="eveningGratitudeKey(event,0)" style="flex:1;padding:11px 14px;font-size:13px;box-sizing:border-box;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-family:'Inter',sans-serif;outline:none" />
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span class="mono" style="font-size:11px;color:#C8962A;min-width:12px">2</span>
+          <input type="text" id="evening-g-1" placeholder="I am grateful for..." maxlength="200" autocomplete="off" onkeydown="eveningGratitudeKey(event,1)" style="flex:1;padding:11px 14px;font-size:13px;box-sizing:border-box;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-family:'Inter',sans-serif;outline:none" />
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span class="mono" style="font-size:11px;color:#C8962A;min-width:12px">3</span>
+          <input type="text" id="evening-g-2" placeholder="I am grateful for..." maxlength="200" autocomplete="off" onkeydown="eveningGratitudeKey(event,2)" style="flex:1;padding:11px 14px;font-size:13px;box-sizing:border-box;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-family:'Inter',sans-serif;outline:none" />
+        </div>
+    </div>
+    <div id="evening-history" style="display:none;margin-bottom:24px">
+      <details>
+        <summary class="mono" style="font-size:9px;color:var(--text-dimmer);letter-spacing:1.5px;cursor:pointer;margin-bottom:10px">PAST GRATITUDES</summary>
+        <div id="evening-history-body" style="margin-top:10px"></div>
+      </details>
+    </div>
+  </div>
+  <div style="padding:16px 22px;border-top:1px solid var(--border);flex-shrink:0;background:var(--bg)">
+    <button onclick="closeEveningGratitude(true)" style="width:100%;padding:14px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-family:'DM Mono',monospace;font-size:13px;letter-spacing:0.5px;cursor:pointer;font-weight:600">SAVE &amp; CLOSE →</button>
+    <div style="text-align:center;margin-top:10px">
+      <button onclick="closeEveningGratitude(false)" style="background:none;border:none;color:var(--text-dimmer);font-size:10px;font-family:'DM Mono',monospace;cursor:pointer">skip for tonight</button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== MORNING RITUAL EDITOR ===== -->
 <div id="morning-editor-overlay" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:20px;box-sizing:border-box">
