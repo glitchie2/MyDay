@@ -13301,34 +13301,51 @@ async function handleMorningAudioUpload(event) {
 }
 // Default sound = Beats.mp3 sitting next to index.html. A sound uploaded via "change" overrides it.
 const MORNING_DEFAULT_SOUND = "Beats.mp3";
-let _morningAudioObjUrl = null, _morningSoundArmed = false;
+let _morningAudioObjUrl = null, _morningSoundArmed = false, _morningAudioLabel = "Beats";
 
 async function loadMorningAudioPlayer() {
   const aw = document.getElementById("morning-audio-wrap");
   const pl = document.getElementById("morning-audio-player");
   if (!aw || !pl) return;
-  const ne = document.getElementById("morning-audio-name");
   const rs = document.getElementById("morning-audio-reset");
   let r = null; try { r = await getMorningAudioFromDB(); } catch(e) {}
   if (_morningAudioObjUrl) { URL.revokeObjectURL(_morningAudioObjUrl); _morningAudioObjUrl = null; }
   const custom = !!(r && r.blob);
   if (custom) _morningAudioObjUrl = URL.createObjectURL(r.blob);
+  _morningAudioLabel = custom ? (r.name || "Morning sound") : "Beats";
+  _showMorningAudioOk();                                   // clear any earlier error state first
   pl.src = custom ? _morningAudioObjUrl : MORNING_DEFAULT_SOUND;
-  if (ne) ne.textContent = custom ? (r.name || "Morning sound") : "Beats";
   if (rs) rs.style.display = custom ? "inline" : "none";
-  aw.style.display = "block";
+  aw.style.display = "block";                              // never hidden: "change" must always stay reachable
 }
-function morningAudioFailed() {   // e.g. Beats.mp3 was not uploaded next to index.html
-  const aw = document.getElementById("morning-audio-wrap"); if (aw) aw.style.display = "none";
-  const h = document.getElementById("morning-audio-hint"); if (h) h.style.display = "none";
+function _showMorningAudioOk() {
+  const pl = document.getElementById("morning-audio-player"), ne = document.getElementById("morning-audio-name");
+  if (pl) pl.style.display = "";
+  if (ne) { ne.textContent = _morningAudioLabel; ne.style.color = ""; ne.style.whiteSpace = "nowrap"; }
+}
+function morningAudioOk() { _showMorningAudioOk(); }       // <audio oncanplay>
+// <audio onerror>: say what is wrong, but keep the box with its "change" / "reset" buttons
+function morningAudioFailed() {
+  const aw = document.getElementById("morning-audio-wrap"), pl = document.getElementById("morning-audio-player");
+  const ne = document.getElementById("morning-audio-name"), h = document.getElementById("morning-audio-hint");
+  if (aw) aw.style.display = "block";
+  if (pl) pl.style.display = "none";
+  if (h) h.style.display = "none";
+  if (ne) {
+    ne.textContent = _morningAudioObjUrl
+      ? "Could not play your uploaded sound. Tap change to pick another one, or reset to go back to Beats."
+      : MORNING_DEFAULT_SOUND + " was not found next to the app. Put it beside index.html, or tap change to pick your own sound.";
+    ne.style.color = "#B05C5C"; ne.style.whiteSpace = "normal";
+  }
 }
 // Browsers only allow sound without a tap when they decide to. Try first; if blocked, the first
-// tap anywhere on the ritual screen starts it.
+// tap anywhere on the ritual screen starts it. (A broken/missing file is NOT a blocked autoplay.)
 function playMorningSound() {
   const pl = document.getElementById("morning-audio-player"); if (!pl) return;
   const hint = document.getElementById("morning-audio-hint");
   let p = null; try { p = pl.play(); } catch(e) {}
-  if (p && p.then) p.then(() => { if (hint) hint.style.display = "none"; }).catch(() => _armMorningSoundGesture());
+  if (p && p.then) p.then(() => { if (hint) hint.style.display = "none"; })
+                    .catch((err) => { if (!err || err.name === "NotAllowedError") _armMorningSoundGesture(); });
 }
 function _armMorningSoundGesture() {
   const ov = document.getElementById("morning-ritual-overlay");
@@ -13341,7 +13358,7 @@ function _armMorningSoundGesture() {
     _morningSoundArmed = false;
     if (ov.style.display !== "flex" || (e.target && e.target.id === "morning-audio-player")) return;
     const pl = document.getElementById("morning-audio-player");
-    if (pl) pl.play().then(() => { if (hint) hint.style.display = "none"; }).catch(() => {});
+    if (pl) pl.play().then(() => { if (hint) hint.style.display = "none"; }).catch(() => { if (hint) hint.style.display = "none"; });
   };
   ov.addEventListener("pointerdown", go, true); ov.addEventListener("keydown", go, true);
 }
@@ -15323,7 +15340,7 @@ if (getAccount() && getSettings().autoSync !== false) setTimeout(() => pullAllFr
         </div>
       </div>
       <div id="morning-audio-name" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
-      <audio id="morning-audio-player" controls preload="auto" onerror="morningAudioFailed()" style="width:100%;height:36px;outline:none"></audio>
+      <audio id="morning-audio-player" controls preload="auto" onerror="morningAudioFailed()" oncanplay="morningAudioOk()" style="width:100%;height:36px;outline:none"></audio>
       <div id="morning-audio-hint" class="mono" style="display:none;font-size:9px;color:#C8962A;margin-top:6px;letter-spacing:0.5px">🔈 tap anywhere to start the sound</div>
     </div>
     <input type="file" id="morning-audio-input" accept="audio/*" style="display:none" onchange="handleMorningAudioUpload(event)" />
